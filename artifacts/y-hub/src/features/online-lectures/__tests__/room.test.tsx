@@ -24,7 +24,7 @@ it('keeps an unsent chat message when the media transport fails',async()=>{
  fireEvent.change(screen.getByRole('textbox'),{target:{value:'retain my message'}});fireEvent.click(screen.getByText('Send'));await screen.findByRole('alert');expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('retain my message');
 });
 it('renders remote chat as text and restricts removal UI to server-confirmed moderators',async()=>{
- mock.join.mockResolvedValue({url:'wss://media.test',token:'server-token',moderator:true});render(<LectureRoom lecture="l" ar={false} onLeave={()=>{}}/>);await screen.findByText('Student');
+ mock.join.mockResolvedValue({url:'wss://media.test',token:'server-token',moderator:true});mock.connect.mockResolvedValue({...mock,participants:()=>[{id:'host',name:'Host',local:true,moderator:true,tracks:[]},{id:'student',name:'Student',local:false,moderator:false,tracks:[]}]});render(<LectureRoom lecture="l" ar={false} onLeave={()=>{}}/>);await screen.findByText('Student');
  act(()=>mock.connect.mock.calls[0][3]({id:'chat',sender:'User',message:'<img src=x onerror=attack()>'}));expect(screen.getByText('<img src=x onerror=attack()>')).toBeTruthy();expect(screen.queryByRole('img')).toBeNull();expect(screen.getByText('Remove participant')).toBeTruthy();
 });
 it('offers a manual retry after denied admission without enabling devices',async()=>{
@@ -33,7 +33,7 @@ it('offers a manual retry after denied admission without enabling devices',async
  expect(mock.join).toHaveBeenCalledTimes(2);expect(mock.camera).not.toHaveBeenCalled();expect(mock.microphone).not.toHaveBeenCalled();expect(screen.queryByText('Retry connection')).toBeNull();
 });
 it('clears media and moderator controls while reconnecting, keeping the unsent message',async()=>{
- mock.join.mockResolvedValue({url:'wss://media.test',token:'server-token',moderator:true});
+ mock.join.mockResolvedValue({url:'wss://media.test',token:'server-token',moderator:true});mock.connect.mockResolvedValue({...mock,participants:()=>[{id:'host',name:'Host',local:true,moderator:true,tracks:[]},{id:'student',name:'Student',local:false,moderator:false,tracks:[]}]});
  const view=render(<LectureRoom lecture="l" ar={true} onLeave={()=>{}}/>);await screen.findByText('Student');
  fireEvent.change(screen.getByRole('textbox'),{target:{value:'رسالة غير مرسلة'}});
  await act(async()=>mock.connect.mock.calls[0][4]());
@@ -79,4 +79,13 @@ it('does not erase a draft on late acknowledgment from the previous room',async(
  fireEvent.change(screen.getByRole('textbox'),{target:{value:'retain'}});fireEvent.click(screen.getByText('Send'));
  view.rerender(<LectureRoom lecture="new" ar={false} onLeave={()=>{}}/>);await screen.findByText('Student');await act(async()=>finish());
  expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('retain');
+});
+it('grants and withdraws live moderation from local server metadata without reconnecting',async()=>{
+ let moderator=false;
+ mock.connect.mockResolvedValue({...mock,participants:()=>[{id:'local',name:'Local host',local:true,moderator,tracks:[]},{id:'student',name:'Student',local:false,moderator:false,tracks:[]}]});
+ render(<LectureRoom lecture="l" ar={false} onLeave={()=>{}}/>);await screen.findByText('Student');
+ expect(screen.queryByText('Remove participant')).toBeNull();
+ moderator=true;act(()=>mock.connect.mock.calls[0][2]());expect(screen.getByText('Remove participant')).toBeTruthy();
+ moderator=false;act(()=>mock.connect.mock.calls[0][2]());expect(screen.queryByText('Remove participant')).toBeNull();
+ expect(mock.connect).toHaveBeenCalledOnce();expect(mock.disconnect).not.toHaveBeenCalled();expect(mock.camera).not.toHaveBeenCalled();
 });

@@ -23,3 +23,7 @@ it('closes the SDK room if connection fails',async()=>{
 it('rejects insecure endpoints before constructing a room',async()=>{
  await expect(livekitProvider.connect('ws://test','receipt',vi.fn(),vi.fn(),vi.fn())).rejects.toThrow('Secure');expect(mock.create).not.toHaveBeenCalled();
 });
+it('refreshes participant snapshots when server metadata changes',async()=>{
+ const update=vi.fn();await livekitProvider.connect('wss://test','receipt',update,vi.fn(),vi.fn());
+ mock.listeners.get(RoomEvent.ParticipantMetadataChanged)!();expect(update).toHaveBeenCalledOnce();
+});

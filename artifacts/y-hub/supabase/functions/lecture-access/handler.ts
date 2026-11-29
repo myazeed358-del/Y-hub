@@ -30,8 +30,13 @@ export function createLectureHandler(env:LectureEnvironment,fetcher:typeof fetch
    try{const response=await provider('ListParticipants',{room:room.name},{roomAdmin:true,room:room.name});
     response.participants??=[];if(!Array.isArray(response.participants))throw new Error('provider contract');
     for(const p of response.participants){if(typeof p.identity!=='string')continue;
-     try{const allowed=uuid.test(p.identity)&&await rpc('lecture_participant_allowed',{p_lecture:room.name.slice(13),p_user:p.identity},env.serviceKey,true);
-      if(allowed!==true){await provider('RemoveParticipant',{room:room.name,identity:p.identity},{roomAdmin:true,room:room.name});removed++;}
+     try{const gate=uuid.test(p.identity)?await rpc('lecture_participant_authority',{p_lecture:room.name.slice(13),p_user:p.identity},env.serviceKey,true):{identity:p.identity,room:room.name,allowed:false,moderator:false};
+      if(!gate||gate.identity!==p.identity||gate.room!==room.name||typeof gate.allowed!=='boolean'||typeof gate.moderator!=='boolean'||(!gate.allowed&&gate.moderator))throw new HttpError(503,'invalid_authority_receipt');
+      if(!gate.allowed){await provider('RemoveParticipant',{room:room.name,identity:p.identity},{roomAdmin:true,room:room.name});removed++;}
+      else {
+       let moderator:unknown;try{moderator=JSON.parse(p.metadata??'{}').moderator;}catch{/* Repair malformed provider metadata. */}
+       if(moderator!==gate.moderator)await provider('UpdateParticipant',{room:room.name,identity:p.identity,metadata:JSON.stringify({moderator:gate.moderator})},{roomAdmin:true,room:room.name});
+      }
      }catch{failed++;}
     }
    }catch{failed++;}

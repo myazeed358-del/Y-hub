@@ -15,9 +15,9 @@ export function LectureRoom({lecture,ar,onLeave}:{lecture:string;ar:boolean;onLe
  const retry=useRef<()=>void>(()=>{});
  const actionEpoch=useRef(0),working=useRef(false),messageRevision=useRef(0);
  useEffect(()=>{let active=true;setReady(false);setError(false);setParticipants([]);setChat([]);
-  const update=()=>{if(active&&connection.current)setParticipants(connection.current.participants());};
+  const update=()=>{if(active&&connection.current){const snapshot=connection.current.participants();setParticipants(snapshot);setModerator(snapshot.find(participant=>participant.local)?.moderator===true);}};
   const lifecycle=startLectureConnection({join:()=>lectureAccess.join(lecture),connect:livekitProvider.connect,
-   status:(status,connected,isModerator)=>{if(!active)return;actionEpoch.current++;working.current=false;setBusy(false);connection.current=connected;setConnectionStatus(status);setReady(status==='ready');setError(status==='failed');setModerator(isModerator);setMic(false);setCamera(false);setSharing(false);if(status!=='ready')setParticipants([]);},
+   status:(status,connected)=>{if(!active)return;actionEpoch.current++;working.current=false;setBusy(false);connection.current=connected;setConnectionStatus(status);setReady(status==='ready');setError(status==='failed');setModerator(false);setMic(false);setCamera(false);setSharing(false);if(status!=='ready')setParticipants([]);},
    update,chat:c=>{if(active)setChat(messages=>[...messages,c].slice(-100));}});
   retry.current=lifecycle.retry;
   return()=>{active=false;actionEpoch.current++;working.current=false;connection.current=null;retry.current=()=>{};lifecycle.stop();};

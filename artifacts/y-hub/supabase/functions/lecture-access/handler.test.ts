@@ -45,16 +45,49 @@ it('reconciles current database membership and retries failed disconnects on the
  fetcher.mockImplementation(async input=>{
   const url=String(input);if(url.endsWith('ListRooms'))return json({rooms:[{name:'yhub-lecture-'+lecture},{name:'other-app'}]});
   if(url.endsWith('ListParticipants'))return json({participants:[{identity:student}]});
-  if(url.includes('lecture_participant_allowed'))return json(false);
+  if(url.includes('lecture_participant_authority'))return json({identity:student,room:'yhub-lecture-'+lecture,allowed:false,moderator:false});
   if(url.endsWith('RemoveParticipant')){if(failing)throw new Error('offline');return json({});}throw new Error('unexpected');
  });
  const headers={'x-reconcile-secret':env.reconcileSecret};let r=await call({action:'reconcile'},headers);expect(r.status).toBe(503);expect(await r.json()).toEqual({removed:0,failed:1});
  failing=false;r=await call({action:'reconcile'},headers);expect(r.status).toBe(200);expect(await r.json()).toEqual({removed:1,failed:0});
 });
 it('does not disconnect an authorized current participant',async()=>{
- fetcher.mockResolvedValueOnce(json({rooms:[{name:'yhub-lecture-'+lecture}]})).mockResolvedValueOnce(json({participants:[{identity:student}]})).mockResolvedValueOnce(json(true));
+ fetcher.mockResolvedValueOnce(json({rooms:[{name:'yhub-lecture-'+lecture}]})).mockResolvedValueOnce(json({participants:[{identity:student,metadata:'{"moderator":false}'}]})).mockResolvedValueOnce(json({identity:student,room:'yhub-lecture-'+lecture,allowed:true,moderator:false}));
  const r=await call({action:'reconcile'},{'x-reconcile-secret':env.reconcileSecret});expect(await r.json()).toEqual({removed:0,failed:0});expect(fetcher).toHaveBeenCalledTimes(3);
 });
 it('pins token algorithm and never accepts caller-supplied expiry or issuer',async()=>{
  const token=await signToken('trusted','test-secret',{iss:'forged',exp:999999999999},0);const data=JSON.parse(Buffer.from(token.split('.')[1],'base64url').toString());expect(data.iss).toBe('trusted');expect(data.exp).toBe(30);
+});
+it.each([true,false])('updates live moderator authority to %s without restarting or changing media permissions',async moderator=>{
+ fetcher.mockResolvedValueOnce(json({rooms:[{name:'yhub-lecture-'+lecture}]}))
+ .mockResolvedValueOnce(json({participants:[{identity:student,metadata:JSON.stringify({moderator:!moderator})}]}))
+ .mockResolvedValueOnce(json({identity:student,room:'yhub-lecture-'+lecture,allowed:true,moderator}))
+ .mockResolvedValueOnce(json({}));
+ const response=await call({action:'reconcile'},{'x-reconcile-secret':env.reconcileSecret});expect(response.status).toBe(200);
+ expect(String(fetcher.mock.calls[3][0])).toContain('UpdateParticipant');
+ expect(JSON.parse(fetcher.mock.calls[3][1]!.body as string)).toEqual({room:'yhub-lecture-'+lecture,identity:student,metadata:JSON.stringify({moderator})});
+});
+it('fails closed on malformed or mismatched authority receipts',async()=>{
+ for(const gate of [true,{identity:'foreign',room:'yhub-lecture-'+lecture,allowed:true,moderator:true},{identity:student,room:'yhub-lecture-'+lecture,allowed:false,moderator:true}]){
+  fetcher.mockReset();fetcher.mockResolvedValueOnce(json({rooms:[{name:'yhub-lecture-'+lecture}]})).mockResolvedValueOnce(json({participants:[{identity:student}]})).mockResolvedValueOnce(json(gate));
+  expect((await call({action:'reconcile'},{'x-reconcile-secret':env.reconcileSecret})).status).toBe(503);expect(fetcher).toHaveBeenCalledTimes(3);
+ }
+});
+it('reports failed authority propagation for a later scheduler retry',async()=>{
+ fetcher.mockResolvedValueOnce(json({rooms:[{name:'yhub-lecture-'+lecture}]})).mockResolvedValueOnce(json({participants:[{identity:student,metadata:'bad'}]})).mockResolvedValueOnce(json({identity:student,room:'yhub-lecture-'+lecture,allowed:true,moderator:true})).mockRejectedValueOnce(new Error('provider offline'));
+ const response=await call({action:'reconcile'},{'x-reconcile-secret':env.reconcileSecret});expect(response.status).toBe(503);expect(await response.json()).toEqual({removed:0,failed:1});
+});
+it('removes the former instructor and promotes the current one without closing the room',async()=>{
+ const current='00000000-0000-0000-0000-000000000003';
+ fetcher.mockImplementation(async(input,init)=>{
+  const url=String(input),args=JSON.parse(init?.body as string);
+  if(url.endsWith('ListRooms'))return json({rooms:[{name:'yhub-lecture-'+lecture}]});
+  if(url.endsWith('ListParticipants'))return json({participants:[{identity:student,metadata:'{"moderator":true}'},{identity:current,metadata:'{"moderator":false}'}]});
+  if(url.endsWith('lecture_participant_authority'))return json({identity:args.p_user,room:'yhub-lecture-'+lecture,allowed:args.p_user===current,moderator:args.p_user===current});
+  if(url.endsWith('RemoveParticipant')){expect(args.identity).toBe(student);return json({});}
+  if(url.endsWith('UpdateParticipant')){expect(args.identity).toBe(current);return json({});}
+  throw new Error('Unexpected room destruction or media change');
+ });
+ const response=await call({action:'reconcile'},{'x-reconcile-secret':env.reconcileSecret});expect(response.status).toBe(200);expect(await response.json()).toEqual({removed:1,failed:0});
+ expect(fetcher.mock.calls.some(([url])=>String(url).endsWith('DeleteRoom'))).toBe(false);
 });
