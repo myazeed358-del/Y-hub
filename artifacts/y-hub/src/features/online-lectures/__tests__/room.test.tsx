@@ -1,6 +1,6 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-const mock=vi.hoisted(()=>({join:vi.fn(),remove:vi.fn(),connect:vi.fn(),disconnect:vi.fn(),microphone:vi.fn(),camera:vi.fn(),screen:vi.fn(),send:vi.fn(),audio:vi.fn()}));
+const mock=vi.hoisted(()=>({join:vi.fn(),end:vi.fn(),remove:vi.fn(),connect:vi.fn(),disconnect:vi.fn(),microphone:vi.fn(),camera:vi.fn(),screen:vi.fn(),send:vi.fn(),audio:vi.fn()}));
 vi.mock('../repository',()=>({lectureAccess:mock}));
 vi.mock('../provider',()=>({livekitProvider:mock}));
 import {LectureRoom} from '../LectureRoom';
@@ -88,4 +88,28 @@ it('grants and withdraws live moderation from local server metadata without reco
  moderator=true;act(()=>mock.connect.mock.calls[0][2]());expect(screen.getByText('Remove participant')).toBeTruthy();
  moderator=false;act(()=>mock.connect.mock.calls[0][2]());expect(screen.queryByText('Remove participant')).toBeNull();
  expect(mock.connect).toHaveBeenCalledOnce();expect(mock.disconnect).not.toHaveBeenCalled();expect(mock.camera).not.toHaveBeenCalled();
+});
+it('ends only after explicit confirmation and leaves after server success',async()=>{
+ mock.connect.mockResolvedValue({...mock,participants:()=>[{id:'host',name:'Host',local:true,moderator:true,tracks:[]}]});
+ const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true),leave=vi.fn();
+ render(<LectureRoom lecture="l" ar={false} onLeave={leave}/>);const button=await screen.findByText('End lecture for everyone');
+ fireEvent.click(button);expect(mock.end).not.toHaveBeenCalled();fireEvent.click(button);await waitFor(()=>expect(leave).toHaveBeenCalledOnce());expect(mock.end).toHaveBeenCalledWith('l');confirm.mockRestore();
+});
+it('keeps the room view and warns when physical closure may still be pending',async()=>{
+ mock.connect.mockResolvedValue({...mock,participants:()=>[{id:'host',name:'Host',local:true,moderator:true,tracks:[]}]});mock.end.mockRejectedValue(new Error('pending'));
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(true),leave=vi.fn();render(<LectureRoom lecture="l" ar={false} onLeave={leave}/>);
+ fireEvent.click(await screen.findByText('End lecture for everyone'));expect((await screen.findByRole('alert')).textContent).toContain('room disconnection');expect(leave).not.toHaveBeenCalled();confirm.mockRestore();
+});
+it('ignores an old end acknowledgement after navigating to another lecture',async()=>{
+ let done!:()=>void;mock.end.mockReturnValue(new Promise<void>(resolve=>{done=resolve;}));
+ mock.connect.mockResolvedValue({...mock,participants:()=>[{id:'host',name:'Host',local:true,moderator:true,tracks:[]}]});
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(true),leave=vi.fn();const view=render(<LectureRoom lecture="old" ar={false} onLeave={leave}/>);
+ fireEvent.click(await screen.findByText('End lecture for everyone'));view.rerender(<LectureRoom lecture="new" ar={false} onLeave={leave}/>);
+ await waitFor(()=>expect(mock.connect).toHaveBeenCalledTimes(2));await act(async()=>done());expect(leave).not.toHaveBeenCalled();confirm.mockRestore();
+});
+it('accepts a successful end acknowledgement even when provider deletion disconnects first',async()=>{
+ let done!:()=>void;mock.end.mockReturnValue(new Promise<void>(resolve=>{done=resolve;}));
+ mock.connect.mockResolvedValue({...mock,participants:()=>[{id:'host',name:'Host',local:true,moderator:true,tracks:[]}]});
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(true),leave=vi.fn();render(<LectureRoom lecture="same" ar={false} onLeave={leave}/>);
+ fireEvent.click(await screen.findByText('End lecture for everyone'));await act(async()=>mock.connect.mock.calls[0][4]());await act(async()=>done());expect(leave).toHaveBeenCalledOnce();confirm.mockRestore();
 });

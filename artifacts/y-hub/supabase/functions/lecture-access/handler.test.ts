@@ -5,7 +5,9 @@ const student='00000000-0000-0000-0000-000000000001',lecture='00000000-0000-0000
 const env:LectureEnvironment={supabaseUrl:'https://isolated.test',anonKey:'public-test-key',serviceKey:'private-service-test-key',livekitUrl:'wss://media.test',apiKey:'test-api',apiSecret:'test-only-secret-at-least-32-characters',reconcileSecret:'test-scheduler-secret-at-least-32-characters',origins:['https://app.test']};
 const fetcher=vi.fn<typeof fetch>();
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status});
-const call=(body:unknown,headers:Record<string,string>={Authorization:'Bearer real-session',Origin:'https://app.test'})=>createLectureHandler(env,fetcher)(new Request('https://edge.test',{method:'POST',headers,body:JSON.stringify(body)}));
+// Existing authority cases use an open host-watch fixture; dedicated tests below exercise its transport.
+const fixtureFetch:typeof fetch=async(input,init)=>{const url=String(input);if(url.endsWith('begin_lecture_watch_batch'))return json([]);if(url.endsWith('begin_lecture_observation'))return json({room:'yhub-lecture-'+lecture,revision:1,closed:false});if(url.endsWith('observe_lecture_hosts'))return json({room:'yhub-lecture-'+lecture,closed:false,stale:false});return fetcher(input,init);};
+const call=(body:unknown,headers:Record<string,string>={Authorization:'Bearer real-session',Origin:'https://app.test'})=>createLectureHandler(env,fixtureFetch)(new Request('https://edge.test',{method:'POST',headers,body:JSON.stringify(body)}));
 beforeEach(()=>{fetcher.mockReset();fetcher.mockImplementation(async input=>String(input).endsWith('/auth/v1/user')?json({id:student}):json({identity:student,name:'Student',room:'yhub-lecture-'+lecture,moderator:false}));});
 it('signs short-lived scoped tokens and ignores forged identity, room and role fields',async()=>{
  const r=await call({action:'join',lectureId:lecture,identity:'forged',room:'foreign',moderator:true});expect(r.status).toBe(200);const data=await r.json();
@@ -90,4 +92,46 @@ it('removes the former instructor and promotes the current one without closing t
  });
  const response=await call({action:'reconcile'},{'x-reconcile-secret':env.reconcileSecret});expect(response.status).toBe(200);expect(await response.json()).toEqual({removed:1,failed:0});
  expect(fetcher.mock.calls.some(([url])=>String(url).endsWith('DeleteRoom'))).toBe(false);
+});
+const batchFixture:typeof fetch=async(input,init)=>String(input).endsWith('begin_lecture_watch_batch')?json([]):fetcher(input,init);
+const rawCall=(body:unknown,headers:Record<string,string>={Authorization:'Bearer real-session',Origin:'https://app.test'})=>createLectureHandler(env,batchFixture)(new Request('https://edge.test',{method:'POST',headers,body:JSON.stringify(body)}));
+it('commits explicit closure before deleting the provider room',async()=>{
+ fetcher.mockResolvedValueOnce(json({id:student})).mockResolvedValueOnce(json({room:'yhub-lecture-'+lecture,closed:true})).mockResolvedValueOnce(json({}));
+ const response=await rawCall({action:'end',lectureId:lecture});expect(response.status).toBe(200);expect(await response.json()).toEqual({closed:true});
+ expect(String(fetcher.mock.calls[1][0])).toContain('end_online_lecture');expect(String(fetcher.mock.calls[2][0])).toContain('DeleteRoom');
+});
+it('does not delete a room without an authorized matching closure receipt',async()=>{
+ for(const result of [json({error:'denied'},403),json({room:'foreign',closed:true})]){
+  fetcher.mockReset();fetcher.mockResolvedValueOnce(json({id:student})).mockResolvedValueOnce(result);
+  expect((await rawCall({action:'end',lectureId:lecture})).status).toBeGreaterThanOrEqual(400);expect(fetcher).toHaveBeenCalledTimes(2);
+ }
+});
+it('reports a durable closure with pending physical disconnection',async()=>{
+ fetcher.mockResolvedValueOnce(json({id:student})).mockResolvedValueOnce(json({room:'yhub-lecture-'+lecture,closed:true})).mockRejectedValueOnce(new Error('provider offline'));
+ const response=await rawCall({action:'end',lectureId:lecture});expect(response.status).toBe(503);expect(await response.json()).toEqual({error:'room_disconnect_pending',closed:true});
+});
+it('treats a confirmed missing provider room as already closed',async()=>{
+ fetcher.mockResolvedValueOnce(json({id:student})).mockResolvedValueOnce(json({room:'yhub-lecture-'+lecture,closed:true})).mockResolvedValueOnce(json({code:'not_found'},404));
+ expect((await rawCall({action:'end',lectureId:lecture})).status).toBe(200);
+});
+it('retries previously closed rooms without accepting participants or restarting grace',async()=>{
+ fetcher.mockResolvedValueOnce(json({rooms:[{name:'yhub-lecture-'+lecture}]})).mockResolvedValueOnce(json({room:'yhub-lecture-'+lecture,revision:5,closed:true})).mockResolvedValueOnce(json({}));
+ expect((await rawCall({action:'reconcile'},{'x-reconcile-secret':env.reconcileSecret})).status).toBe(200);
+ expect(String(fetcher.mock.calls[2][0])).toContain('DeleteRoom');expect(fetcher).toHaveBeenCalledTimes(3);
+});
+it.each([true,false])('uses the server host observation closure=%s and skips stale snapshots',async closed=>{
+ fetcher.mockResolvedValueOnce(json({rooms:[{name:'yhub-lecture-'+lecture}]})).mockResolvedValueOnce(json({room:'yhub-lecture-'+lecture,revision:7,closed:false})).mockResolvedValueOnce(json({participants:[]})).mockResolvedValueOnce(json({room:'yhub-lecture-'+lecture,closed,stale:!closed}));
+ if(closed)fetcher.mockResolvedValueOnce(json({}));
+ expect((await rawCall({action:'reconcile'},{'x-reconcile-secret':env.reconcileSecret})).status).toBe(200);
+ expect(JSON.parse(fetcher.mock.calls[3][1]!.body as string)).toEqual({p_lecture:lecture,p_revision:7,p_present:[]});expect(fetcher).toHaveBeenCalledTimes(closed?5:4);
+});
+it('does not treat a failed provider read as evidence of host absence',async()=>{
+ fetcher.mockResolvedValueOnce(json({rooms:[{name:'yhub-lecture-'+lecture}]})).mockResolvedValueOnce(json({room:'yhub-lecture-'+lecture,revision:7,closed:false})).mockRejectedValueOnce(new Error('timeout'));
+ expect((await rawCall({action:'reconcile'},{'x-reconcile-secret':env.reconcileSecret})).status).toBe(503);expect(fetcher).toHaveBeenCalledTimes(3);
+});
+it('continues watching disappeared provider rooms using tickets allocated before ListRooms',async()=>{
+ fetcher.mockResolvedValueOnce(json([{room:'yhub-lecture-'+lecture,revision:11,closed:false}])).mockResolvedValueOnce(json({rooms:[]})).mockResolvedValueOnce(json({room:'yhub-lecture-'+lecture,closed:true,stale:false})).mockResolvedValueOnce(json({code:'not_found'},404));
+ const response=await createLectureHandler(env,fetcher)(new Request('https://edge.test',{method:'POST',headers:{'x-reconcile-secret':env.reconcileSecret},body:JSON.stringify({action:'reconcile'})}));
+ expect(response.status).toBe(200);expect(String(fetcher.mock.calls[0][0])).toContain('begin_lecture_watch_batch');
+ expect(JSON.parse(fetcher.mock.calls[2][1]!.body as string)).toEqual({p_lecture:lecture,p_revision:11,p_present:[]});expect(String(fetcher.mock.calls[3][0])).toContain('DeleteRoom');
 });
