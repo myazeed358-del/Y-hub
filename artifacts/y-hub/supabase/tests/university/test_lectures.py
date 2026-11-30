@@ -75,3 +75,19 @@ class Lectures(unittest.TestCase):
    pending=pool.submit(value,f"SELECT public.block_lecture_participant('{l}','{u}','concurrent removal')",I)
    promotion.result()
    with self.assertRaises(AssertionError):pending.result()
+
+ def test_live_authority_tracks_reassignment_and_is_service_only(self):
+  c,l,u,s=setup_session()
+  def authority(actor):
+   return json.loads(value(f"SET LOCAL ROLE service_role; SELECT public.lecture_participant_authority('{l}','{actor}')"))
+  self.assertEqual(authority(I)['moderator'],True)
+  self.assertEqual(authority(u)['moderator'],False)
+  run(f"UPDATE public.courses SET instructor_id='{O}' WHERE id='{c}'")
+  self.assertEqual(authority(I)['allowed'],False)
+  self.assertEqual(authority(O)['moderator'],True)
+  self.assertEqual(authority(u)['allowed'],True)
+  self.assertEqual(value(f"SELECT count(*) FROM public.audit_events WHERE entity_id='{c}' AND new_values->>'instructor_id'='{O}'"),'1')
+  for actor in [I,O,u,A,S]:
+   self.assertNotEqual(run(f"SELECT public.lecture_participant_authority('{l}','{O}')",actor,False).returncode,0)
+  value(f"SELECT public.cancel_academic_lecture('{l}')",O)
+  self.assertEqual(authority(O)['moderator'],False)

@@ -13,25 +13,42 @@ export async function signToken(key:string,secret:string,claims:Record<string,un
 export function joinClaims(gate:Gate){return {sub:gate.identity,name:gate.name,metadata:JSON.stringify({moderator:gate.moderator}),video:{roomJoin:true,room:gate.room,canPublish:true,canSubscribe:true,canPublishData:true,canUpdateOwnMetadata:false}};}
 class HttpError extends Error{constructor(public status:number,public code:string){super(code);}}
 export function createLectureHandler(env:LectureEnvironment,fetcher:typeof fetch=fetch){
- async function request(url:string,init:RequestInit){let response:Response;try{response=await fetcher(url,{...init,signal:AbortSignal.timeout(8000)});}catch{throw new HttpError(503,'upstream_unavailable');}if(!response.ok)throw new HttpError(response.status===401?401:response.status===403?403:503,'request_denied_or_unavailable');return response.json();}
+ async function request(url:string,init:RequestInit,acceptMissing=false){let response:Response;try{response=await fetcher(url,{...init,signal:AbortSignal.timeout(8000)});}catch{throw new HttpError(503,'upstream_unavailable');}if(acceptMissing&&response.status===404){const missing=await response.json();if(missing?.code==='not_found')return {};throw new HttpError(503,'provider_contract');}if(!response.ok)throw new HttpError(response.status===401?401:response.status===403?403:503,'request_denied_or_unavailable');return response.json();}
  async function rpc(name:string,args:Record<string,unknown>,bearer:string,service=false){return request(env.supabaseUrl+'/rest/v1/rpc/'+name,{method:'POST',headers:{apikey:service?env.serviceKey:env.anonKey,Authorization:'Bearer '+bearer,'Content-Type':'application/json'},body:JSON.stringify(args)});}
  async function provider(method:string,args:Record<string,unknown>,grant:Record<string,unknown>){
   const token=await signToken(env.apiKey,env.apiSecret,{video:grant});
   const url=new URL(env.livekitUrl);url.protocol='https:';url.pathname='/twirp/livekit.RoomService/'+method;url.search='';url.hash='';
-  return request(url.href,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  return request(url.href,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(args)},method==='DeleteRoom');
  }
  async function reconcile(){
   if(!env.serviceKey)throw new HttpError(503,'reconciler_unconfigured');
+  const watch=await rpc('begin_lecture_watch_batch',{},env.serviceKey,true);
+  if(!Array.isArray(watch)||watch.length>100||watch.some(t=>!t||typeof t.room!=='string'||!t.room.startsWith('yhub-lecture-')||!uuid.test(t.room.slice(13))||typeof t.closed!=='boolean'||!Number.isSafeInteger(t.revision)||t.revision<1))throw new HttpError(503,'invalid_watch_batch');
+  const tickets=new Map(watch.map(t=>[t.room,t]));if(tickets.size!==watch.length)throw new HttpError(503,'invalid_watch_batch');
   const listed=await provider('ListRooms',{}, {roomList:true});
   listed.rooms??=[];if(!Array.isArray(listed.rooms))throw new HttpError(503,'provider_contract');
+  const presentRooms=new Set(listed.rooms.map((r:{name?:string})=>r?.name));
+  const rooms=[...listed.rooms,...watch.filter(t=>!presentRooms.has(t.room)).map(t=>({name:t.room}))];
   let removed=0,failed=0;
-  for(const room of listed.rooms){
-   if(typeof room.name!=='string'||!room.name.startsWith('yhub-lecture-')||!uuid.test(room.name.slice(13)))continue;
-   try{const response=await provider('ListParticipants',{room:room.name},{roomAdmin:true,room:room.name});
-    response.participants??=[];if(!Array.isArray(response.participants))throw new Error('provider contract');
+  for(const room of rooms){
+   if(!room||typeof room.name!=='string'||!room.name.startsWith('yhub-lecture-')||!uuid.test(room.name.slice(13)))continue;
+   try{const ticket=tickets.get(room.name)??await rpc('begin_lecture_observation',{p_lecture:room.name.slice(13)},env.serviceKey,true);
+    if(!ticket||ticket.room!==room.name||typeof ticket.closed!=='boolean'||!Number.isSafeInteger(ticket.revision)||ticket.revision<1)throw new HttpError(503,'invalid_observation_ticket');
+    if(ticket.closed){await provider('DeleteRoom',{room:room.name},{roomAdmin:true,room:room.name});continue;}
+    const response=presentRooms.has(room.name)?await provider('ListParticipants',{room:room.name},{roomAdmin:true,room:room.name}):{participants:[]};
+    response.participants??=[];if(!Array.isArray(response.participants)||response.participants.length>1000||response.participants.some((p:unknown)=>!p||typeof p!=='object'||typeof (p as {identity?:unknown}).identity!=='string'))throw new Error('provider contract');
+    const observation=await rpc('observe_lecture_hosts',{p_lecture:room.name.slice(13),p_revision:ticket.revision,p_present:response.participants.filter((p:{identity:string})=>uuid.test(p.identity)).map((p:{identity:string})=>p.identity)},env.serviceKey,true);
+    if(!observation||observation.room!==room.name||typeof observation.closed!=='boolean'||typeof observation.stale!=='boolean')throw new HttpError(503,'invalid_host_observation');
+    if(observation.closed){await provider('DeleteRoom',{room:room.name},{roomAdmin:true,room:room.name});continue;}
+    if(observation.stale)continue;
     for(const p of response.participants){if(typeof p.identity!=='string')continue;
-     try{const allowed=uuid.test(p.identity)&&await rpc('lecture_participant_allowed',{p_lecture:room.name.slice(13),p_user:p.identity},env.serviceKey,true);
-      if(allowed!==true){await provider('RemoveParticipant',{room:room.name,identity:p.identity},{roomAdmin:true,room:room.name});removed++;}
+     try{const gate=uuid.test(p.identity)?await rpc('lecture_participant_authority',{p_lecture:room.name.slice(13),p_user:p.identity},env.serviceKey,true):{identity:p.identity,room:room.name,allowed:false,moderator:false};
+      if(!gate||gate.identity!==p.identity||gate.room!==room.name||typeof gate.allowed!=='boolean'||typeof gate.moderator!=='boolean'||(!gate.allowed&&gate.moderator))throw new HttpError(503,'invalid_authority_receipt');
+      if(!gate.allowed){await provider('RemoveParticipant',{room:room.name,identity:p.identity},{roomAdmin:true,room:room.name});removed++;}
+      else {
+       let moderator:unknown;try{moderator=JSON.parse(p.metadata??'{}').moderator;}catch{/* Repair malformed provider metadata. */}
+       if(moderator!==gate.moderator)await provider('UpdateParticipant',{room:room.name,identity:p.identity,metadata:JSON.stringify({moderator:gate.moderator})},{roomAdmin:true,room:room.name});
+      }
      }catch{failed++;}
     }
    }catch{failed++;}
@@ -66,6 +83,12 @@ export function createLectureHandler(env:LectureEnvironment,fetcher:typeof fetch
     const gate=await rpc('lecture_join_permission',{p_lecture:lectureId},bearer) as Gate;
     if(gate.identity!==user.id||gate.room!=='yhub-lecture-'+lectureId||typeof gate.moderator!=='boolean'||typeof gate.name!=='string')throw new HttpError(503,'invalid_permission_receipt');
     return reply(200,{url:env.livekitUrl,token:await signToken(env.apiKey,env.apiSecret,joinClaims(gate)),moderator:gate.moderator});
+   }
+   if(body.action==='end'){
+    const receipt=await rpc('end_online_lecture',{p_lecture:lectureId},bearer);
+    if(!receipt||receipt.closed!==true||receipt.room!=='yhub-lecture-'+lectureId)throw new HttpError(503,'unconfirmed_closure');
+    try{await provider('DeleteRoom',{room:receipt.room},{roomAdmin:true,room:receipt.room});}catch{return reply(503,{error:'room_disconnect_pending',closed:true});}
+    return reply(200,{closed:true});
    }
    if(body.action==='remove'){
     if(typeof body.studentId!=='string'||!uuid.test(body.studentId)||typeof body.reason!=='string'||body.reason.trim().length<3||body.reason.length>500)throw new HttpError(400,'invalid_removal');
