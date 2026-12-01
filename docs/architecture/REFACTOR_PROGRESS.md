@@ -1,6 +1,6 @@
 # Recording catalog checkpoint — 2026-12-01
 
-Implementation `f3cc77d`; branch `feature/recording-catalog-20261201`, based on main `8ccd41f`. Previous verified remote `aaf7d40`; PR48 externally merged with identical file tree. Read [RECORDING_CATALOG](../approved-specifications/RECORDING_CATALOG.md) for implementation, tests, limits and migration aliases. New PR required; do not update merged PR48 for this work.
+Implementation `f3cc77d`; branch `feature/recording-catalog-20261201`, based on main `8ccd41f`. Previous verified remote `aaf7d40`; PR48 externally merged with identical file tree. Read [RECORDING_CATALOG](../approved-specifications/RECORDING_CATALOG.md) for implementation, tests, limits and migration aliases. Published as [PR49](https://github.com/myazeed358-del/Y-hub/pull/49). Previous verified remote `1c0a8ffa980981072d54964385c4f0c60e1c7bc9`; Vercel pending at publication. Do not update merged PR48 for this work.
 
 PASS:2667 Vitest/285 files,36 Python, complete architecture verification/build/types; final47 online-lecture cases and types;82 university SQL (15 new),4 new native Auth/PostgREST,3 Chromium scenarios. Counts42 complete locally/25 partial/4 missing;48/49/53 now partial,46/60/61/64 still missing. No real media recording/playback/download claim.
 

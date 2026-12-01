@@ -1,6 +1,6 @@
 # Private recording catalog — 2026-12-01
 
-Implementation: `f3cc77d`, branch `feature/recording-catalog-20261201`, based on main `8ccd41ff0f7f99797cc3c0041c3b524c15327335`. PR48 was externally merged; its source tree was identical to previous verified remote `aaf7d40`. No existing work was overwritten.
+Published: [PR49](https://github.com/myazeed358-del/Y-hub/pull/49); Vercel pending at publication. Implementation: `f3cc77d`, branch `feature/recording-catalog-20261201`, based on main `8ccd41ff0f7f99797cc3c0041c3b524c15327335`. PR48 was externally merged; its source tree was identical to previous verified remote `aaf7d40`. No existing work was overwritten.
 
 Decisions48,49,53 advance from missing to partial. Private metadata now has server-derived expiry at the trusted semester end plus30 days, separate view/download flags (both disabled initially), active student enrollment checks, and management by the current instructor or existing authorized administrator. Revision checks reject stale updates; audit insertion and mutation are atomic. Browser clients cannot register/finalize recordings or call the service-only eligibility RPC. The UI provides bounded keyset pages, expiry/state, confirmation before enabling downloads, and authoritative reload after changes. Student views contain no management controls or media links.
 
