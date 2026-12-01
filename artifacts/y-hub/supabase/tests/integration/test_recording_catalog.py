@@ -1,0 +1,45 @@
+"""Native local GoTrue/PostgREST catalog access, never a remote database."""
+import datetime,unittest,uuid
+import test_lecture_authority as fixtures
+
+class RecordingCatalogHTTP(unittest.TestCase):
+ @classmethod
+ def setUpClass(cls):
+  # Reuse the isolated stack/account fixture, not the other class's test methods.
+  fixtures.LectureAuthorityHTTP.setUpClass.__func__(cls)
+ def fixture(self):return fixtures.LectureAuthorityHTTP.fixture(self)
+ def request(self,who,rpc,data):
+  token=self.service if who=='service' else self.users[who][1] if who else None
+  return self.stack.request('rest','/rpc/'+rpc,data,token)
+ def ok(self,who,rpc,data):
+  status,result=self.request(who,rpc,data);self.assertLess(status,300,f'{status}: {result}');return result
+ def recording(self):
+  c,l=self.fixture();r=str(uuid.uuid4());end=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=90)).isoformat()
+  self.ok('service','register_lecture_recording',{'p_id':r,'p_lecture':l,'p_semester_end':end})
+  self.ok('service','finish_lecture_recording',{'p_id':r,'p_state':'ready','p_revision':0});return c,l,r
+ def allowed(self,r,who,download=False):return self.ok('service','lecture_recording_allowed',{'p_recording':r,'p_user':self.users[who][0],'p_download':download})
+ def test_view_download_and_withdrawal_use_current_membership(self):
+  c,l,r=self.recording();self.assertFalse(self.allowed(r,'student'));self.assertFalse(self.allowed(r,'old',True))
+  self.assertEqual(self.ok('student','list_lecture_recordings',{'p_course':c})['recordings'],[])
+  self.ok('old','set_lecture_recording_policy',{'p_id':r,'p_view':True,'p_download':False,'p_revision':1})
+  self.assertTrue(self.allowed(r,'student'));self.assertFalse(self.allowed(r,'student',True))
+  rows=self.ok('student','list_lecture_recordings',{'p_course':c})['recordings'];self.assertEqual(len(rows),1);self.assertNotIn('url',rows[0]);self.assertNotIn('object_key',rows[0])
+  self.stack.sql(f"UPDATE public.course_enrollments SET status='dropped' WHERE course_id='{c}' AND student_id='{self.users['student'][0]}'")
+  self.assertFalse(self.allowed(r,'student'));self.assertEqual(self.request('student','list_lecture_recordings',{'p_course':c})[0],403)
+ def test_reassignment_transfers_policy_to_current_instructor_and_conflicts_are_409(self):
+  c,l,r=self.recording();self.stack.sql(f"UPDATE public.courses SET instructor_id='{self.users['new'][0]}' WHERE id='{c}'")
+  params={'p_id':r,'p_view':True,'p_download':False,'p_revision':1}
+  self.assertEqual(self.request('old','set_lecture_recording_policy',params)[0],403)
+  self.assertTrue(self.ok('new','list_lecture_recordings',{'p_course':c})['can_manage'])
+  self.ok('new','set_lecture_recording_policy',params);self.assertEqual(self.request('new','set_lecture_recording_policy',params)[0],409)
+  self.assertFalse(self.allowed(r,'old'));self.assertTrue(self.allowed(r,'new'))
+ def test_browser_cannot_forge_ingestion_state_or_delivery_user(self):
+  c,l,r=self.recording()
+  for who in [None,*self.users]:
+   for rpc,params in [('register_lecture_recording',{'p_id':str(uuid.uuid4()),'p_lecture':l,'p_semester_end':'2027-04-01T00:00:00Z'}),('finish_lecture_recording',{'p_id':r,'p_state':'ready','p_revision':1}),('lecture_recording_allowed',{'p_recording':r,'p_user':self.users['owner'][0],'p_download':False})]:
+    self.assertIn(self.request(who,rpc,params)[0],(401,403))
+ def test_expiry_is_server_enforced_for_every_role(self):
+  c,l,r=self.recording();self.ok('old','set_lecture_recording_policy',{'p_id':r,'p_view':True,'p_download':True,'p_revision':1})
+  self.stack.sql(f"UPDATE yhub_live_private.recordings SET semester_ends_at=clock_timestamp()-interval '31 days',expires_at=clock_timestamp() WHERE id='{r}'")
+  for who in self.users:self.assertFalse(self.allowed(r,who));self.assertFalse(self.allowed(r,who,True))
+  self.assertTrue(self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'][0]['expired'])

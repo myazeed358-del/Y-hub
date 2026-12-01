@@ -1,3 +1,4 @@
+import {RecordingCatalog} from './recordings/RecordingCatalog';
 import {authorizedSectionSelection} from '@/shared/academic/SectionActivityLinks';
 import {useEffect,useState} from 'react';
 import {useAuth} from '@/contexts/AuthContext';
@@ -17,7 +18,8 @@ export default function OnlineLecturesPage(){
  return <section className="max-w-6xl mx-auto space-y-5" dir={ar?'rtl':'ltr'}><h1 className="text-2xl font-bold">{ar?'المحاضرات المباشرة':'Online lectures'}</h1>
  {error&&<p role="alert">{ar?'الطلب غير مؤكد. حدّث قبل تكرار التعديل.':'Request not confirmed. Refresh before repeating a change.'}</p>}
  {joined?<LectureRoom key={joined+user?.id} lecture={joined} ar={ar} onLeave={()=>setJoined('')}/>:<>
- <label>{ar?'الشعبة':'Section'}<select className={field} value={course} onChange={e=>{setCourse(e.target.value);setOffset(0);}}><option value="">—</option>{sections.map(s=><option key={s.id} value={s.id}>{s.title} {s.section_label}</option>)}</select></label>
+ <label>{ar?'الشعبة':'Section'}<select aria-label={ar?'الشعبة':'Section'} className={field} value={course} onChange={e=>{setCourse(e.target.value);setOffset(0);}}><option value="">—</option>{sections.map(s=><option key={s.id} value={s.id}>{s.title} {s.section_label}</option>)}</select></label>
+ {course&&<RecordingCatalog key={`${user?.id}:${role}:${course}`} course={course} ar={ar}/>}
  {manager&&course&&<form className="space-y-3 border border-border rounded-xl p-4" onSubmit={e=>{e.preventDefault();void mutate(()=>repo.scheduleOnline(course,title,new Date(start).toISOString(),new Date(end).toISOString()));}}><h2>{ar?'جدولة محاضرة':'Schedule lecture'}</h2><input aria-label={ar?'العنوان':'Title'} placeholder={ar?'عنوان المحاضرة':'Lecture title'} required maxLength={200} className={field} value={title} onChange={e=>setTitle(e.target.value)}/><label>{ar?'البداية':'Start'}<input type="datetime-local" required className={field} value={start} onChange={e=>setStart(e.target.value)}/></label><label>{ar?'النهاية':'End'}<input type="datetime-local" required className={field} value={end} onChange={e=>setEnd(e.target.value)}/></label><Button disabled={busy}>{ar?'جدولة':'Schedule'}</Button></form>}
  {loading&&<p role="status">{ar?'جارٍ التحميل…':'Loading…'}</p>}
  {course&&!loading&&items.length===0&&<p>{ar?'لا توجد محاضرات قادمة متاحة.':'No accessible upcoming lectures.'}</p>}
