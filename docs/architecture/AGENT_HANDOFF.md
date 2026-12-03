@@ -1,3 +1,11 @@
+# Recording trash checkpoint — 2026-12-03
+
+Implementation `47ff5d4`, same branch feature/recording-catalog-20261201 and [PR49](https://github.com/myazeed358-del/Y-hub/pull/49). Previous verified remote `870b7b9a75ba5e4625314fd8ecaf537935e5345c`; main remains8ccd41f. Read [RECORDING_TRASH](../approved-specifications/RECORDING_TRASH.md). Decision60 advances to partial: logical deletion blocks every role, restoration before min(deleted+168h,original expiry), current-manager locks/CAS/atomic audit, private restore and Arabic/English controls. No physical media purge or real recording/delivery claim.
+
+PASS: complete verification,2671 Vitest/285 files (4 new),36 Python, guards/types/build;89 isolated university SQL (7 new),6 real local Auth/PostgREST (2 new),3 Chromium scenarios including manager trash/restore and student controls. Arabic screenshot inspected. No disabled tests. Counts42 locally complete/26 partial/3 missing; missing46/61/64. List every decision group in delivery.
+
+Fresh read-only Supabase inventory still64 registered; catalog20261201113006 and trash20261203183258 both absent. Do not replay earlier aliases. No production writes/deployments/repairs. PR49 previous head870b7b9 failed Vercel; public status points to authenticated logs without an actual cause. Check the new head before any merge; passing-work merge is user-authorized, production changes are not. Other account-wide Codex sessions unavailable. Historical checkpoints follow.
+
 # Recording catalog checkpoint — 2026-12-01
 
 Implementation `f3cc77d`; branch `feature/recording-catalog-20261201`, based on main `8ccd41f`. Previous verified remote `aaf7d40`; PR48 externally merged with identical file tree. Read [RECORDING_CATALOG](../approved-specifications/RECORDING_CATALOG.md) for implementation, tests, limits and migration aliases. Published as [PR49](https://github.com/myazeed358-del/Y-hub/pull/49). Previous verified remote `1c0a8ffa980981072d54964385c4f0c60e1c7bc9`; Vercel pending at publication. Do not update merged PR48 for this work.
