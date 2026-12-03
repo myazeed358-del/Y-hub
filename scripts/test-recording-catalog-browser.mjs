@@ -12,7 +12,7 @@ const exp=Math.floor(Date.now()/1000)+3600,token=`${Buffer.from('{"alg":"HS256"}
 try{
  for(const [width,language,role] of [[390,'ar','instructor'],[1280,'en','instructor'],[390,'ar','student']]){
   const ar=language==='ar',manager=role==='instructor',context=await browser.newContext({viewport:{width,height:950}}),errors=[],changes=[];
-  let row={id:recording,lecture_id:id,lecture_title:ar?'تسجيل تجريبي':'Fixture recording',state:'ready',view_enabled:!manager,download_enabled:false,revision:1,created_at:'2026-12-01T00:00:00Z',expires_at:'2027-04-01T00:00:00Z',expired:false};
+  let row={id:recording,lecture_id:id,lecture_title:ar?'تسجيل تجريبي':'Fixture recording',state:'ready',view_enabled:!manager,download_enabled:false,revision:1,created_at:'2026-12-01T00:00:00Z',expires_at:'2027-04-01T00:00:00Z',expired:false,deleted_at:null,restore_until:null,can_restore:false};
   await context.route('**/*',async route=>{
    const url=new URL(route.request().url());if(url.origin===base.origin)return route.continue();
    const json=data=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
@@ -20,6 +20,11 @@ try{
    if(url.pathname==='/rest/v1/users')return json({...user,role,full_name:'Catalog Tester',full_name_ar:'اختبار التسجيلات',full_name_en:'Catalog Tester',user_number:'001234567',major:'mathematics'});
    if(url.pathname.endsWith('/my_online_lecture_sections'))return json([{id:course,title:'Fixture section',section_label:'1'}]);
    if(url.pathname.endsWith('/list_lecture_recordings')){assert.equal(route.request().postDataJSON().p_course,course);return json({can_manage:manager,recordings:[row]});}
+   if(url.pathname.endsWith('/set_lecture_recording_trash')){
+    assert(manager);const p=route.request().postDataJSON();assert.equal(p.p_id,recording);assert.equal(p.p_revision,row.revision);
+    row={...row,deleted_at:p.p_deleted?'2026-12-03T12:00:00Z':null,restore_until:p.p_deleted?'2026-12-10T12:00:00Z':null,can_restore:p.p_deleted,view_enabled:false,download_enabled:false,revision:row.revision+1};
+    return json({id:row.id,revision:row.revision,deleted_at:row.deleted_at});
+   }
    if(url.pathname.endsWith('/set_lecture_recording_policy')){
     assert(manager);const p=route.request().postDataJSON();assert.equal(p.p_id,recording);assert.equal(p.p_revision,row.revision);changes.push(p);
     row={...row,view_enabled:p.p_view,download_enabled:p.p_download,revision:row.revision+1};return json({id:row.id,revision:row.revision,view_enabled:row.view_enabled,download_enabled:row.download_enabled});
@@ -38,8 +43,14 @@ try{
    await download().click();await page.waitForFunction(()=>document.querySelectorAll('input[type=checkbox]:checked').length===2&&!document.querySelector('fieldset[disabled]'));
    assert.equal(row.download_enabled,true);await view().click();await page.waitForFunction(()=>document.querySelectorAll('input[type=checkbox]:checked').length===0&&!document.querySelector('fieldset[disabled]'));
    assert.equal(row.download_enabled,false);assert.equal(changes.length,3);
+   await catalog.getByRole('button',{name:ar?'نقل إلى السلة':'Move to trash',exact:true}).click();
+   await catalog.getByText(ar?'في السلة — الوصول موقوف':'In trash — access blocked',{exact:true}).waitFor();
+   assert.equal(await catalog.getByRole('checkbox').count(),0);assert(row.deleted_at);
+   await catalog.screenshot({path:`${output}/${width}-${language}-trash.png`});
+   await catalog.getByRole('button',{name:ar?'استعادة بشكل خاص':'Restore privately',exact:true}).click();
+   await view().waitFor();assert.equal(row.deleted_at,null);assert.equal(await view().isChecked(),false);assert.equal(await download().isChecked(),false);
   }else assert.equal(await catalog.getByRole('checkbox').count(),0);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await catalog.screenshot({path:`${output}/${width}-${language}-${role}.png`});assert.deepEqual(errors,[]);
-  console.log(`PASS recording catalog ${width}/${language}/${role}: expiry, scoped controls, download confirmation and no media links.`);await context.close();
+  console.log(`PASS recording catalog ${width}/${language}/${role}: expiry, scoped controls, download confirmation, private trash restoration and no media links.`);await context.close();
  }
 }finally{await browser.close();}

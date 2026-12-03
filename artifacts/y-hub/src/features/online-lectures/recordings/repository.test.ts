@@ -21,3 +21,8 @@ it('rejects malformed responses and hides internal database errors',async()=>{
  abortSignal.mockResolvedValueOnce({data:{can_manage:true,recordings:[{...row,state:'invented'}]},error:null});await expect(listRecordings(id,null,new AbortController().signal)).rejects.toThrow();
  abortSignal.mockResolvedValueOnce({data:null,error:{message:'private SQL'}});await expect(listRecordings(id,null,new AbortController().signal)).rejects.toThrow('Recording list failed');
 });
+it('validates trash receipts and sends no caller-controlled actor',async()=>{
+ const {setRecordingTrash}=await import('./repository');abortSignal.mockResolvedValueOnce({data:{id,revision:2,deleted_at:null},error:null});
+ await setRecordingTrash(id,false,1,new AbortController().signal);expect(rpc).toHaveBeenCalledWith('set_lecture_recording_trash',{p_id:id,p_deleted:false,p_revision:1});
+ abortSignal.mockResolvedValueOnce({data:{id:'22222222-2222-4222-8222-222222222222',revision:2,deleted_at:null},error:null});await expect(setRecordingTrash(id,false,1,new AbortController().signal)).rejects.toThrow();
+});

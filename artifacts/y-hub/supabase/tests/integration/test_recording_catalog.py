@@ -43,3 +43,20 @@ class RecordingCatalogHTTP(unittest.TestCase):
   self.stack.sql(f"UPDATE yhub_live_private.recordings SET semester_ends_at=clock_timestamp()-interval '31 days',expires_at=clock_timestamp() WHERE id='{r}'")
   for who in self.users:self.assertFalse(self.allowed(r,who));self.assertFalse(self.allowed(r,who,True))
   self.assertTrue(self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'][0]['expired'])
+ def test_trash_revokes_access_and_restore_uses_current_assignment(self):
+  c,l,r=self.recording();self.ok('old','set_lecture_recording_policy',{'p_id':r,'p_view':True,'p_download':True,'p_revision':1})
+  params={'p_id':r,'p_deleted':True,'p_revision':2}
+  for who in [None,'student','new','service']:self.assertIn(self.request(who,'set_lecture_recording_trash',params)[0],(401,403))
+  self.ok('old','set_lecture_recording_trash',params)
+  for who in self.users:self.assertFalse(self.allowed(r,who));self.assertFalse(self.allowed(r,who,True))
+  self.assertEqual(self.ok('student','list_lecture_recordings',{'p_course':c})['recordings'],[])
+  self.assertEqual(self.request('old','set_lecture_recording_trash',params)[0],409)
+  self.stack.sql(f"UPDATE public.courses SET instructor_id='{self.users['new'][0]}' WHERE id='{c}'")
+  params={'p_id':r,'p_deleted':False,'p_revision':3}
+  self.assertEqual(self.request('old','set_lecture_recording_trash',params)[0],403)
+  self.ok('new','set_lecture_recording_trash',params);self.assertTrue(self.allowed(r,'new'));self.assertFalse(self.allowed(r,'student'));self.assertFalse(self.allowed(r,'new',True))
+ def test_trash_deadline_is_enforced_even_for_owner(self):
+  c,l,r=self.recording();self.ok('old','set_lecture_recording_trash',{'p_id':r,'p_deleted':True,'p_revision':1})
+  self.stack.sql(f"UPDATE yhub_live_private.recordings SET deleted_at=clock_timestamp()-interval '7 days' WHERE id='{r}'")
+  self.assertFalse(self.ok('owner','list_lecture_recordings',{'p_course':c})['recordings'][0]['can_restore'])
+  self.assertEqual(self.request('owner','set_lecture_recording_trash',{'p_id':r,'p_deleted':False,'p_revision':2})[0],409)

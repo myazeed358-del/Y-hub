@@ -2,7 +2,7 @@ import {z} from 'zod';
 import {supabase} from '@/utils/supabaseClient';
 const uuid=z.string().uuid();
 const revision=z.number().int().nonnegative();
-export const recordingSchema=z.object({id:uuid,lecture_id:uuid,lecture_title:z.string(),state:z.enum(['processing','ready','failed']),view_enabled:z.boolean(),download_enabled:z.boolean(),revision,created_at:z.string().datetime({offset:true}),expires_at:z.string().datetime({offset:true}),expired:z.boolean()});
+export const recordingSchema=z.object({id:uuid,lecture_id:uuid,lecture_title:z.string(),state:z.enum(['processing','ready','failed']),view_enabled:z.boolean(),download_enabled:z.boolean(),revision,created_at:z.string().datetime({offset:true}),expires_at:z.string().datetime({offset:true}),expired:z.boolean(),deleted_at:z.string().datetime({offset:true}).nullable().default(null),restore_until:z.string().datetime({offset:true}).nullable().default(null),can_restore:z.boolean().default(false)});
 export type Recording=z.infer<typeof recordingSchema>;
 export type RecordingCursor={time:string;id:string};
 export async function listRecordings(course:string,cursor:RecordingCursor|null,signal:AbortSignal){
@@ -18,4 +18,11 @@ export async function setRecordingPolicy(id:string,view:boolean,download:boolean
  const {data,error}=await supabase.rpc('set_lecture_recording_policy',{p_id:id,p_view:view,p_download:download,p_revision:expectedRevision}).abortSignal(signal);
  if(error)throw new Error('Recording policy failed');
  return z.object({id:uuid,revision,view_enabled:z.boolean(),download_enabled:z.boolean()}).refine(result=>result.id===id).parse(data);
+}
+
+export async function setRecordingTrash(id:string,deleted:boolean,expectedRevision:number,signal:AbortSignal){
+ uuid.parse(id);revision.parse(expectedRevision);
+ const {data,error}=await supabase.rpc('set_lecture_recording_trash',{p_id:id,p_deleted:deleted,p_revision:expectedRevision}).abortSignal(signal);
+ if(error)throw new Error('Recording trash request failed');
+ return z.object({id:uuid,revision,deleted_at:z.string().datetime({offset:true}).nullable()}).refine(result=>result.id===id).parse(data);
 }

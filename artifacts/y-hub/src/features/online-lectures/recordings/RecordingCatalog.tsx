@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Button} from '@workspace/y-hub-ds/components/ui/button';
-import {listRecordings,setRecordingPolicy,type Recording,type RecordingCursor} from './repository';
+import {listRecordings,setRecordingPolicy,setRecordingTrash,type Recording,type RecordingCursor} from './repository';
 export function RecordingCatalog({course,ar}:{course:string;ar:boolean}){
  const [page,setPage]=useState<Awaited<ReturnType<typeof listRecordings>>|null>(null);
  const [cursor,setCursor]=useState<RecordingCursor|null>(null),[refresh,setRefresh]=useState(0);
@@ -12,10 +12,19 @@ export function RecordingCatalog({course,ar}:{course:string;ar:boolean}){
   return()=>abort.abort();
  },[course,cursor,refresh]);
  async function change(row:Recording,view:boolean,download:boolean){
-  const abort=controller.current;if(!abort||abort.signal.aborted||working.current||!page?.canManage||error||row.expired||row.state!=='ready')return;
+  const abort=controller.current;if(!abort||abort.signal.aborted||working.current||!page?.canManage||error||row.deleted_at||row.expired||row.state!=='ready')return;
   if(download&&!row.download_enabled&&!window.confirm(ar?'السماح بالتنزيل؟ لا يمكن سحب النسخ التي حُفظت خارج المنصة.':'Allow downloads? Copies saved outside the platform cannot be recalled.'))return;
   working.current=true;setBusy(true);
   try{await setRecordingPolicy(row.id,view,download,row.revision,abort.signal);if(!abort.signal.aborted)setRefresh(v=>v+1);}
+  catch{if(!abort.signal.aborted){setError(true);setPage(null);}}
+  finally{if(!abort.signal.aborted){working.current=false;setBusy(false);}}
+ }
+ async function trash(row:Recording){
+  const abort=controller.current;if(!abort||abort.signal.aborted||working.current||!page?.canManage||error||(row.deleted_at&&!row.can_restore))return;
+  const deleted=!row.deleted_at;
+  if(deleted&&!window.confirm(ar?'نقل التسجيل إلى السلة؟ يتوقف الوصول فورًا، ويمكن استعادته خلال 7 أيام أو قبل انتهاء الوصول، أيهما أقرب.':'Move recording to trash? Access stops immediately. Restore within 7 days or before access expires, whichever comes first.'))return;
+  working.current=true;setBusy(true);
+  try{await setRecordingTrash(row.id,deleted,row.revision,abort.signal);if(!abort.signal.aborted)setRefresh(v=>v+1);}
   catch{if(!abort.signal.aborted){setError(true);setPage(null);}}
   finally{if(!abort.signal.aborted){working.current=false;setBusy(false);}}
  }
@@ -27,13 +36,15 @@ export function RecordingCatalog({course,ar}:{course:string;ar:boolean}){
   {error&&<p role="alert">{ar?'تعذر تأكيد الطلب. حدّث للتحقق من الصلاحيات والحالة الحالية قبل إعادة المحاولة.':'Request not confirmed. Refresh to verify current access and state before retrying.'}</p>}
   {page&&!page.rows.length&&<p>{ar?'لا توجد تسجيلات متاحة.':'No available recordings.'}</p>}
   {page?.rows.map(row=><article key={row.id} className="space-y-2 rounded-lg border p-3">
-   <h3 className="break-words font-medium">{row.lecture_title}</h3><p>{row.expired?(ar?'انتهت مدة الوصول':'Access expired'):states[row.state]}</p>
+   <h3 className="break-words font-medium">{row.lecture_title}</h3><p>{row.deleted_at?(ar?'في السلة — الوصول موقوف':'In trash — access blocked'):row.expired?(ar?'انتهت مدة الوصول':'Access expired'):states[row.state]}</p>
    <p className="text-sm">{ar?'أُضيف: ':'Added: '}<time dateTime={row.created_at}>{new Intl.DateTimeFormat(ar?'ar':'en',{dateStyle:'medium',timeStyle:'medium',timeZone:'UTC'}).format(new Date(row.created_at))}</time></p>
    <p className="text-sm">{ar?'انتهاء الوصول: ':'Access expires: '}<time dateTime={row.expires_at}>{new Intl.DateTimeFormat(ar?'ar':'en',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(row.expires_at))}</time></p>
-   {page.canManage&&<fieldset disabled={busy||loading||row.expired||row.state!=='ready'} className="space-y-2">
+   {page.canManage&&!row.deleted_at&&<fieldset disabled={busy||loading||row.expired||row.state!=='ready'} className="space-y-2">
     <label className="flex gap-2 text-sm"><input type="checkbox" checked={row.view_enabled} onChange={e=>void change(row,e.target.checked,e.target.checked&&row.download_enabled)}/>{ar?'إتاحة المشاهدة للطلاب المسجلين':'Allow viewing for enrolled students'}</label>
     <label className="flex gap-2 text-sm"><input type="checkbox" checked={row.download_enabled} disabled={!row.view_enabled} onChange={e=>void change(row,row.view_enabled,e.target.checked)}/>{ar?'السماح بالتنزيل':'Allow downloads'}</label>
    </fieldset>}
+   {row.deleted_at&&row.restore_until&&<p className="text-sm">{ar?'آخر موعد للاستعادة: ':'Restore before: '}<time dateTime={row.restore_until}>{new Intl.DateTimeFormat(ar?'ar':'en',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(row.restore_until))}</time></p>}
+   {page.canManage&&<Button type="button" variant="outline" disabled={busy||loading||Boolean(row.deleted_at&&!row.can_restore)} onClick={()=>void trash(row)}>{row.deleted_at?(ar?'استعادة بشكل خاص':'Restore privately'):(ar?'نقل إلى السلة':'Move to trash')}</Button>}
   </article>)}
   <div className="flex flex-wrap gap-2">
    <Button type="button" variant="outline" disabled={loading||busy} onClick={()=>{setCursor(null);setRefresh(v=>v+1);}}>{ar?'تحديث التسجيلات':'Refresh recordings'}</Button>
