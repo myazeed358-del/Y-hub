@@ -37,6 +37,9 @@ export function RecordingCatalog({course,ar}:{course:string;ar:boolean}){
   {page&&!page.rows.length&&<p>{ar?'لا توجد تسجيلات متاحة.':'No available recordings.'}</p>}
   {page?.rows.map(row=><article key={row.id} className="space-y-2 rounded-lg border p-3">
    <h3 className="break-words font-medium">{row.lecture_title}</h3><p>{row.deleted_at?(ar?'في السلة — الوصول موقوف':'In trash — access blocked'):row.expired?(ar?'انتهت مدة الوصول':'Access expired'):states[row.state]}</p>
+   {!row.deleted_at&&row.retry_needs_attention&&<p role="status">{ar?'تعذرت المعالجة؛ يلزم تدخل الدكتور أو الإدارة.':'Processing failed; instructor or administrator intervention required.'}</p>}
+   {!row.deleted_at&&row.retry_after&&<p>{ar?'في انتظار عامل المعالجة؛ أقرب محاولة: ':'Awaiting processing worker; earliest retry: '}<time dateTime={row.retry_after}>{new Intl.DateTimeFormat(ar?'ar':'en',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(row.retry_after))}</time></p>}
+   {page.canManage&&row.retry_attempts>0&&<p>{ar?'محاولات إعادة المعالجة: ':'Reprocessing attempts: '}{row.retry_attempts}/3</p>}
    <p className="text-sm">{ar?'أُضيف: ':'Added: '}<time dateTime={row.created_at}>{new Intl.DateTimeFormat(ar?'ar':'en',{dateStyle:'medium',timeStyle:'medium',timeZone:'UTC'}).format(new Date(row.created_at))}</time></p>
    <p className="text-sm">{ar?'انتهاء الوصول: ':'Access expires: '}<time dateTime={row.expires_at}>{new Intl.DateTimeFormat(ar?'ar':'en',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(row.expires_at))}</time></p>
    {page.canManage&&!row.deleted_at&&<fieldset disabled={busy||loading||row.expired||row.state!=='ready'} className="space-y-2">

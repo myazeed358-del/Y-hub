@@ -49,6 +49,13 @@ try{
    await catalog.screenshot({path:`${output}/${width}-${language}-trash.png`});
    await catalog.getByRole('button',{name:ar?'استعادة بشكل خاص':'Restore privately',exact:true}).click();
    await view().waitFor();assert.equal(row.deleted_at,null);assert.equal(await view().isChecked(),false);assert.equal(await download().isChecked(),false);
+   row={...row,state:'failed',retry_attempts:1,retry_after:'2026-12-04T15:00:00Z',retry_needs_attention:false};
+   await catalog.getByRole('button',{name:ar?'تحديث التسجيلات':'Refresh recordings',exact:true}).click();
+   await catalog.getByText(ar?'محاولات إعادة المعالجة: 1/3':'Reprocessing attempts: 1/3',{exact:true}).waitFor();
+   row={...row,retry_attempts:3,retry_after:null,retry_needs_attention:true};
+   await catalog.getByRole('button',{name:ar?'تحديث التسجيلات':'Refresh recordings',exact:true}).click();
+   await catalog.getByText(ar?'تعذرت المعالجة؛ يلزم تدخل الدكتور أو الإدارة.':'Processing failed; instructor or administrator intervention required.',{exact:true}).waitFor();
+
   }else assert.equal(await catalog.getByRole('checkbox').count(),0);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await catalog.screenshot({path:`${output}/${width}-${language}-${role}.png`});assert.deepEqual(errors,[]);
   console.log(`PASS recording catalog ${width}/${language}/${role}: expiry, scoped controls, download confirmation, private trash restoration and no media links.`);await context.close();

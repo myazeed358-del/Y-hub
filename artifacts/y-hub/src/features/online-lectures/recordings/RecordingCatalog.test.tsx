@@ -4,7 +4,7 @@ import {RecordingCatalog} from './RecordingCatalog';
 import * as api from './repository';
 vi.mock('./repository',()=>({listRecordings:vi.fn(),setRecordingPolicy:vi.fn(),setRecordingTrash:vi.fn()}));
 const mocked=vi.mocked(api),id='11111111-1111-4111-8111-111111111111';
-const row:api.Recording={id,lecture_id:id,lecture_title:'Recorded lesson',state:'ready',view_enabled:false,download_enabled:false,revision:4,created_at:'2026-12-01T12:00:00Z',expires_at:'2027-04-01T12:00:00Z',expired:false,deleted_at:null,restore_until:null,can_restore:false};
+const row:api.Recording={id,lecture_id:id,lecture_title:'Recorded lesson',state:'ready',view_enabled:false,download_enabled:false,revision:4,created_at:'2026-12-01T12:00:00Z',expires_at:'2027-04-01T12:00:00Z',retry_attempts:0,retry_after:null,retry_needs_attention:false,expired:false,deleted_at:null,restore_until:null,can_restore:false};
 beforeEach(()=>{vi.resetAllMocks();mocked.listRecordings.mockResolvedValue({canManage:true,rows:[row],next:null});});
 afterEach(()=>{cleanup();vi.restoreAllMocks();});
 it('uses server authority, shows expiry and does not invent a playback URL',async()=>{
@@ -52,4 +52,11 @@ it('uses server restore eligibility and clears stale data on trash failure',asyn
  const restore=await screen.findByText('Restore privately');expect((restore as HTMLButtonElement).disabled).toBe(true);fireEvent.click(restore);expect(mocked.setRecordingTrash).not.toHaveBeenCalled();
  fireEvent.click(screen.getByText('Refresh recordings'));vi.spyOn(window,'confirm').mockReturnValue(true);mocked.setRecordingTrash.mockRejectedValue(new Error('private SQL'));
  fireEvent.click(await screen.findByText('Move to trash'));await screen.findByRole('alert');expect(screen.queryByText('Move to trash')).toBeNull();expect(screen.queryByText('private SQL')).toBeNull();
+});
+
+it('shows queued and exhausted processing honestly without claiming automatic execution',async()=>{
+ mocked.listRecordings.mockResolvedValueOnce({canManage:true,rows:[{...row,state:'failed',retry_attempts:1,retry_after:'2026-12-04T13:00:00Z'}],next:null});render(<RecordingCatalog course={id} ar={false}/>);
+ await screen.findByText(/Awaiting processing worker/);expect(screen.getByText('Reprocessing attempts: 1/3')).toBeTruthy();
+ mocked.listRecordings.mockResolvedValueOnce({canManage:true,rows:[{...row,state:'failed',retry_attempts:3,retry_needs_attention:true}],next:null});fireEvent.click(screen.getByText('Refresh recordings'));
+ await screen.findByText(/instructor or administrator intervention required/);expect(screen.queryByText(/Awaiting processing worker/)).toBeNull();
 });

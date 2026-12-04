@@ -60,3 +60,15 @@ class RecordingCatalogHTTP(unittest.TestCase):
   self.stack.sql(f"UPDATE yhub_live_private.recordings SET deleted_at=clock_timestamp()-interval '7 days' WHERE id='{r}'")
   self.assertFalse(self.ok('owner','list_lecture_recordings',{'p_course':c})['recordings'][0]['can_restore'])
   self.assertEqual(self.request('owner','set_lecture_recording_trash',{'p_id':r,'p_deleted':False,'p_revision':2})[0],409)
+ def test_retry_claims_are_service_only_and_receipts_cannot_be_replayed(self):
+  c,l=self.fixture();r=str(uuid.uuid4());end=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=90)).isoformat()
+  self.ok('service','register_lecture_recording',{'p_id':r,'p_lecture':l,'p_semester_end':end});self.ok('service','finish_lecture_recording',{'p_id':r,'p_state':'failed','p_revision':0})
+  for who in [None,*self.users]:
+   for rpc,args in [('verify_recording_retry',{'p_id':r,'p_revision':1,'p_recoverable':True}),('claim_recording_retries',{'p_limit':1}),('complete_recording_retry',{'p_id':r,'p_token':r,'p_revision':1,'p_ready':True,'p_recoverable':True})]:
+    self.assertIn(self.request(who,rpc,args)[0],(401,403))
+  self.ok('service','verify_recording_retry',{'p_id':r,'p_revision':1,'p_recoverable':True});self.stack.sql(f"UPDATE yhub_live_private.recordings SET retry_after=clock_timestamp()-interval '1 second' WHERE id='{r}'")
+  t=next(x for x in self.ok('service','claim_recording_retries',{'p_limit':20}) if x['id']==r)
+  params={'p_id':r,'p_token':t['token'],'p_revision':t['revision'],'p_ready':True,'p_recoverable':True}
+  self.ok('service','complete_recording_retry',params);self.assertEqual(self.request('service','complete_recording_retry',params)[0],409)
+  self.assertTrue(self.allowed(r,'old'));self.assertFalse(self.allowed(r,'student'));self.assertFalse(self.allowed(r,'old',True))
+  row=self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'][0];self.assertEqual(row['retry_attempts'],1);self.assertNotIn('retry_token',row)
