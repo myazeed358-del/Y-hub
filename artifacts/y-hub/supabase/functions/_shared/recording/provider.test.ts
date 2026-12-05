@@ -1,0 +1,46 @@
+// @vitest-environment node
+import {beforeEach,expect,it,vi} from 'vitest';
+import {createRecordingProvider,type RecordingProviderConfig,RecordingProviderError} from './provider';
+const lecture='11111111-1111-4111-8111-111111111111',recording='22222222-2222-4222-8222-222222222222',room='yhub-lecture-'+lecture,id='EG_test';
+const config:RecordingProviderConfig={enabled:true,url:'wss://media.test',apiKey:'test-api',apiSecret:'test-server-secret-at-least-32-characters',s3:{endpoint:'https://storage.test/storage/v1/s3',region:'test-region',accessKey:'test-storage-key',secret:'test-storage-secret'}};
+const fetcher=vi.fn<typeof fetch>();const json=(body:unknown)=>new Response(JSON.stringify(body));
+const api=()=>createRecordingProvider(config,fetcher);
+beforeEach(()=>{fetcher.mockReset();fetcher.mockResolvedValue(json({egressId:id,roomName:room,status:'EGRESS_STARTING'}));});
+it('requests composite MP4 in the private bucket using a server-scoped grant',async()=>{
+ const result=await api().start(lecture,recording);expect(result).toEqual({id,room,state:'starting'});
+ const [url,init]=fetcher.mock.calls[0];expect(url).toBe('https://media.test/twirp/livekit.Egress/StartRoomCompositeEgress');expect(init?.redirect).toBe('error');
+ const body=JSON.parse(String(init?.body));expect(body).toEqual({roomName:room,layout:'grid',audioOnly:false,videoOnly:false,fileOutputs:[{fileType:'MP4',filepath:recording+'.mp4',disableManifest:true,s3:{...config.s3,bucket:'lecture-recordings',forcePathStyle:true}}]});
+ const token=new Headers(init?.headers).get('Authorization')!.slice(7);const [header,payload,signature]=token.split('.');const claims=JSON.parse(Buffer.from(payload,'base64url').toString());expect(claims.video).toEqual({roomRecord:true,room});expect(claims.exp-claims.nbf).toBe(35);
+ const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(config.apiSecret),{name:'HMAC',hash:'SHA-256'},false,['verify']);expect(await crypto.subtle.verify('HMAC',key,Buffer.from(signature,'base64url'),new TextEncoder().encode(header+'.'+payload))).toBe(true);
+ expect(JSON.stringify(result)).not.toContain('secret');
+});
+it('rechecks exact egress and room before stopping and reports ending honestly',async()=>{
+ fetcher.mockResolvedValueOnce(json({items:[{egressId:id,roomName:room,status:1}]})).mockResolvedValueOnce(json({egressId:id,roomName:room,status:2}));
+ const {stop}=api();expect((await stop(lecture,id)).state).toBe('ending');expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({roomName:room,egressId:id});expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({egressId:id});
+});
+it.each([2,3,4,5,6])('does not repeat stop for provider state %s',async status=>{
+ fetcher.mockResolvedValue(json({items:[{egress_id:id,room_name:room,status}]}));await api().stop(lecture,id);expect(fetcher).toHaveBeenCalledOnce();
+});
+it.each([{egressId:'EG_other',roomName:room,status:1},{egressId:id,roomName:'foreign',status:1},{egressId:id,roomName:room,status:99}])('rejects mismatched provider job before mutation',async item=>{
+ fetcher.mockResolvedValue(json({items:[item]}));await expect(api().stop(lecture,id)).rejects.toMatchObject({ambiguous:false});expect(fetcher).toHaveBeenCalledOnce();
+});
+it('does not retry an ambiguous start or expose upstream credentials',async()=>{
+ fetcher.mockRejectedValue(new Error('test-storage-secret'));await expect(api().start(lecture,recording)).rejects.toMatchObject({ambiguous:true});expect(fetcher).toHaveBeenCalledOnce();
+});
+it('marks invalid start acknowledgements ambiguous rather than safe to repeat',async()=>{
+ fetcher.mockResolvedValue(json({egressId:id,roomName:'foreign',status:1}));await expect(api().start(lecture,recording)).rejects.toMatchObject({ambiguous:true});expect(fetcher).toHaveBeenCalledOnce();
+});
+it('rejects disabled, insecure and malformed inputs before transport',async()=>{
+ await expect(createRecordingProvider({...config,enabled:false},fetcher).start(lecture,recording)).rejects.toBeInstanceOf(RecordingProviderError);
+ await expect(createRecordingProvider({...config,url:'ws://media.test'},fetcher).start(lecture,recording)).rejects.toBeInstanceOf(RecordingProviderError);
+ await expect(api().start('../foreign',recording)).rejects.toBeInstanceOf(RecordingProviderError);await expect(api().stop(lecture,'foreign')).rejects.toBeInstanceOf(RecordingProviderError);expect(fetcher).not.toHaveBeenCalled();
+});
+it('treats missing or duplicate jobs as unknown rather than stopped',async()=>{
+ for(const items of [[],[{egressId:id,roomName:room},{egressId:id,roomName:room}]]){fetcher.mockResolvedValue(json({items}));await expect(api().status(lecture,id)).rejects.toMatchObject({ambiguous:false});}
+});
+
+it('can stop an existing job after upload credentials become unavailable',async()=>{
+ fetcher.mockResolvedValueOnce(json({items:[{egressId:id,roomName:room,status:1}]})).mockResolvedValueOnce(json({egressId:id,roomName:room,status:2}));
+ const provider=createRecordingProvider({...config,s3:{endpoint:'',region:'',accessKey:'',secret:''}},fetcher);expect((await provider.stop(lecture,id)).state).toBe('ending');
+ await expect(provider.start(lecture,recording)).rejects.toMatchObject({ambiguous:false});expect(fetcher).toHaveBeenCalledTimes(2);
+});

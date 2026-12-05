@@ -1,10 +1,11 @@
 import {beforeEach,expect,it,vi} from 'vitest';
-const mock=vi.hoisted(()=>({listeners:new Map<string,(...args:unknown[])=>void>(),connect:vi.fn(),disconnect:vi.fn(),create:vi.fn()}));
+const mock=vi.hoisted(()=>({recording:false,listeners:new Map<string,(...args:unknown[])=>void>(),connect:vi.fn(),disconnect:vi.fn(),create:vi.fn()}));
 vi.mock('livekit-client',async importOriginal=>{
  const actual=await importOriginal<typeof import('livekit-client')>();
  return {...actual,Room:class {
   constructor(options:unknown){mock.create(options);}
   on(event:string,callback:(...args:unknown[])=>void){mock.listeners.set(event,callback);return this;}
+  get isRecording(){return mock.recording;}
   connect=mock.connect;disconnect=mock.disconnect;
   localParticipant={on:vi.fn()};remoteParticipants=new Map();
  }};
@@ -26,4 +27,9 @@ it('rejects insecure endpoints before constructing a room',async()=>{
 it('refreshes participant snapshots when server metadata changes',async()=>{
  const update=vi.fn();await livekitProvider.connect('wss://test','receipt',update,vi.fn(),vi.fn());
  mock.listeners.get(RoomEvent.ParticipantMetadataChanged)!();expect(update).toHaveBeenCalledOnce();
+});
+
+it('reads provider recording state and refreshes on server status changes',async()=>{
+ mock.recording=true;const update=vi.fn();const connection=await livekitProvider.connect('wss://test','receipt',update,vi.fn(),vi.fn());expect(connection.recording?.()).toBe(true);
+ mock.recording=false;mock.listeners.get(RoomEvent.RecordingStatusChanged)!();expect(update).toHaveBeenCalledOnce();expect(connection.recording?.()).toBe(false);
 });

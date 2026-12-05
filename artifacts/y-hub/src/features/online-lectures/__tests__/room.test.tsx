@@ -113,3 +113,10 @@ it('accepts a successful end acknowledgement even when provider deletion disconn
  const confirm=vi.spyOn(window,'confirm').mockReturnValue(true),leave=vi.fn();render(<LectureRoom lecture="same" ar={false} onLeave={leave}/>);
  fireEvent.click(await screen.findByText('End lecture for everyone'));await act(async()=>mock.connect.mock.calls[0][4]());await act(async()=>done());expect(leave).toHaveBeenCalledOnce();confirm.mockRestore();
 });
+
+it.each([true,false])('shows recording notice for all participants and resets it on disconnect (Arabic=%s)',async ar=>{
+ let recording=true;mock.connect.mockResolvedValue({...mock,recording:()=>recording,participants:()=>[{id:'student',name:'Student',local:true,moderator:false,tracks:[]}]});
+ const view=render(<LectureRoom lecture="l" ar={ar} onLeave={()=>{}}/>);await screen.findByText(ar?'يجري تسجيل هذه المحاضرة. قد يُحفظ الصوت والفيديو ومشاركة الشاشة.':'This lecture is being recorded. Audio, video and screen sharing may be saved.');
+ recording=false;act(()=>mock.connect.mock.calls[0][2]());expect(screen.getByText(ar?'المزود لا يبلّغ عن تسجيل جارٍ.':'The provider reports no active recording.')).toBeTruthy();
+ await act(async()=>mock.connect.mock.calls[0][4]());recording=true;act(()=>mock.connect.mock.calls[0][2]());expect(screen.getByText(ar?'تعذّر تأكيد حالة التسجيل حاليًا.':'Recording status is currently unconfirmed.')).toBeTruthy();view.unmount();
+});

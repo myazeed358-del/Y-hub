@@ -11,14 +11,15 @@ function Media({track,local}:{track:LectureParticipant['tracks'][number];local:b
 export function LectureRoom({lecture,ar,onLeave}:{lecture:string;ar:boolean;onLeave:()=>void}){
  const connection=useRef<LectureConnection|null>(null);const [participants,setParticipants]=useState<LectureParticipant[]>([]),[chat,setChat]=useState<LectureChat[]>([]),[message,setMessage]=useState('');
  const [ready,setReady]=useState(false),[moderator,setModerator]=useState(false),[error,setError]=useState(false),[busy,setBusy]=useState(false),[mic,setMic]=useState(false),[camera,setCamera]=useState(false),[sharing,setSharing]=useState(false);
+ const [recording,setRecording]=useState<boolean|null>(null);
  const [connectionStatus,setConnectionStatus]=useState<ConnectionStatus>('connecting');
  const retry=useRef<()=>void>(()=>{});
  const viewEpoch=useRef(0);
  const actionEpoch=useRef(0),working=useRef(false),messageRevision=useRef(0);
  useEffect(()=>{let active=true;viewEpoch.current++;setReady(false);setError(false);setParticipants([]);setChat([]);
-  const update=()=>{if(active&&connection.current){const snapshot=connection.current.participants();setParticipants(snapshot);setModerator(snapshot.find(participant=>participant.local)?.moderator===true);}};
+  const update=()=>{if(active&&connection.current){const snapshot=connection.current.participants();setParticipants(snapshot);setRecording(connection.current.recording?.()??null);setModerator(snapshot.find(participant=>participant.local)?.moderator===true);}};
   const lifecycle=startLectureConnection({join:()=>lectureAccess.join(lecture),connect:livekitProvider.connect,
-   status:(status,connected)=>{if(!active)return;actionEpoch.current++;working.current=false;setBusy(false);connection.current=connected;setConnectionStatus(status);setReady(status==='ready');setError(status==='failed');setModerator(false);setMic(false);setCamera(false);setSharing(false);if(status!=='ready')setParticipants([]);},
+   status:(status,connected)=>{if(!active)return;actionEpoch.current++;working.current=false;setBusy(false);connection.current=connected;setConnectionStatus(status);setReady(status==='ready');setError(status==='failed');setModerator(false);setMic(false);setCamera(false);setSharing(false);if(status!=='ready'){setParticipants([]);setRecording(null);}},
    update,chat:c=>{if(active)setChat(messages=>[...messages,c].slice(-100));}});
   retry.current=lifecycle.retry;
   return()=>{active=false;viewEpoch.current++;actionEpoch.current++;working.current=false;connection.current=null;retry.current=()=>{};lifecycle.stop();};
@@ -34,6 +35,7 @@ export function LectureRoom({lecture,ar,onLeave}:{lecture:string;ar:boolean;onLe
  {error&&<p role="alert">{ar?'تعذر إتمام الطلب. تحقق من الاتصال والتسجيل وإعداد المزود. قد يتأخر فصل المشاركين حتى إعادة المحاولة الخادمية، حتى لو أُغلق الدخول الجديد بالفعل.':'Request failed. Check connectivity, enrollment and provider setup. Participant or room disconnection may await server retry, even if new access is already closed.'}</p>}
  {!ready&&!error&&<p role="status">{connectionStatus==='reconnecting'?(ar?'جارٍ إعادة الاتصال والتحقق من صلاحية الدخول…':'Reconnecting and checking access…'):(ar?'جارٍ الاتصال…':'Connecting…')}</p>}
  {connectionStatus==='failed'&&<Button variant="outline" onClick={()=>retry.current()}>{ar?'إعادة الاتصال':'Retry connection'}</Button>}
+ <p className="rounded-lg border border-border p-3 text-sm" role={ready&&recording===true?'status':undefined} aria-live="polite">{ready&&recording===true?(ar?'يجري تسجيل هذه المحاضرة. قد يُحفظ الصوت والفيديو ومشاركة الشاشة.':'This lecture is being recorded. Audio, video and screen sharing may be saved.'):ready&&recording===false?(ar?'المزود لا يبلّغ عن تسجيل جارٍ.':'The provider reports no active recording.'):(ar?'تعذّر تأكيد حالة التسجيل حاليًا.':'Recording status is currently unconfirmed.')}</p>
  <div className="flex flex-wrap gap-2">
  <Button disabled={!ready||busy} onClick={()=>void action((target,isCurrent)=>device(target,isCurrent,'microphone',!mic,setMic))}>{mic?(ar?'كتم الميكروفون':'Mute microphone'):(ar?'تشغيل الميكروفون':'Enable microphone')}</Button>
  <Button disabled={!ready||busy} onClick={()=>void action((target,isCurrent)=>device(target,isCurrent,'camera',!camera,setCamera))}>{camera?(ar?'إيقاف الكاميرا':'Stop camera'):(ar?'تشغيل الكاميرا':'Enable camera')}</Button>
