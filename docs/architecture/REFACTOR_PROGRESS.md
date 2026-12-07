@@ -1,3 +1,13 @@
+# Durable recording command checkpoint — 2026-12-07
+
+Implementation `476a37b` on feature/recording-catalog-20261201 / [PR49](https://github.com/myazeed358-del/Y-hub/pull/49). Previous verified remote `58cc2ea62f9278de97c39e32ec65e90559739134`; main8ccd41f. Read [RECORDING_COMMANDS](../approved-specifications/RECORDING_COMMANDS.md). Decision46 remains partial: authenticated current-manager reservations, one unresolved job per lecture, one-time service dispatch, wall-clock and assignment recheck, revision/token fencing, atomic audit and injected provider coordinator. Queued starts can be cancelled; known recordings may be stopped after closure. Unknown results remain reserved without timeout retry.
+
+Next: trusted ambiguous-outcome reconciliation against reserved output, then HTTP binding/controls and actual source/calendar/catalog completion. No deployed recording endpoint, real provider/S3 recording or user controls yet. Authorization ends at dispatch transaction; later changes still need reconciliation. Do not equate provider acknowledgement with a playable recording.
+
+PASS: complete verification2722 Vitest/288 files,36 Python, workspace types/guards/build;23 focused provider/coordinator cases plus strict server types;116 university SQL (13 new);9 native local Auth/PostgREST cases (2 new). Initial SQL migration syntax and test NULL-decoding errors were corrected, then the entire SQL/HTTP sequence passed. No disabled tests. No browser rerun or real video/provider call. Local PostgreSQL16 differs from production17.11.
+
+Fresh read-only Supabase inventory64 registered; five local recording migrations absent, including new20261207143201. Do not replay aliases; no production SQL/deployment/repair or statement-hash certification. Counts42 locally complete/29 partial/0 not started; all29 partial decisions still need work. Prior PR head58cc2ea failed Vercel; check newest head before merge. Other account-wide Codex sessions unavailable. Historical checkpoints follow.
+
 # Recording transport and participant notice — 2026-12-05
 
 Implementation `b22dead` on feature/recording-catalog-20261201 / [PR49](https://github.com/myazeed358-del/Y-hub/pull/49). Previous verified remote `c7bae845f39dd0ee4b25164bac7781b3c88d5932`; main8ccd41f. Read [RECORDING_PROVIDER](../approved-specifications/RECORDING_PROVIDER.md).46 is now partial: all-participant notice driven by server SDK recording state and a server-only Egress start/status/stop transport. No HTTP entry point or user-facing start/stop controls; the adapter alone does not authorize, audit or deduplicate operations. Ambiguous mutation results must be reconciled before retry. Stop does not require upload credentials. Provider protocol compatibility still needs real verification.
