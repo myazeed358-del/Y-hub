@@ -72,3 +72,22 @@ class RecordingCatalogHTTP(unittest.TestCase):
   self.ok('service','complete_recording_retry',params);self.assertEqual(self.request('service','complete_recording_retry',params)[0],409)
   self.assertTrue(self.allowed(r,'old'));self.assertFalse(self.allowed(r,'student'));self.assertFalse(self.allowed(r,'old',True))
   row=self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'][0];self.assertEqual(row['retry_attempts'],1);self.assertNotIn('retry_token',row)
+
+ def test_recording_command_http_authority_idempotency_and_uncertain_fence(self):
+  c,l=self.fixture();args={'p_lecture':l,'p_request':str(uuid.uuid4())}
+  self.assertEqual(self.request('student','request_recording_start',args)[0],403)
+  j=self.ok('old','request_recording_start',args);self.assertEqual(self.ok('old','request_recording_start',args),j);self.assertNotIn('dispatch_token',j)
+  self.assertEqual(self.request('old','claim_recording_command',{'p_id':j['id'],'p_action':'start'})[0],403)
+  t=self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'});self.assertIsNone(self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'}))
+  receipt={'p_id':j['id'],'p_token':t['token'],'p_provider_id':None,'p_provider_state':'unknown'}
+  self.assertEqual(self.ok('service','complete_recording_command',receipt)['state'],'uncertain')
+  self.assertEqual(self.request('service','complete_recording_command',receipt)[0],409)
+  self.assertEqual(self.request('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})[0],409)
+ def test_recording_command_dispatch_rechecks_assignment_after_reservation(self):
+  c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  self.stack.sql(f"UPDATE public.courses SET instructor_id='{self.users['new'][0]}' WHERE id='{c}'")
+  self.assertIsNone(self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'}))
+  self.assertEqual(self.request('old','latest_recording_job',{'p_lecture':l})[0],403)
+  self.assertEqual(self.ok('new','latest_recording_job',{'p_lecture':l})['state'],'cancelled')
+  j=self.ok('new','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  self.assertEqual(self.ok('new','request_recording_stop',{'p_id':j['id'],'p_revision':j['revision']})['state'],'cancelled')
