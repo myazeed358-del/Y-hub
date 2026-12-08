@@ -52,6 +52,32 @@ export function createRecordingProvider(config:RecordingProviderConfig,fetcher:t
    try{return receipt(data,expectedRoom);}catch{throw new RecordingProviderError(true);}
   },
   status:getStatus,
+  /** Read-only discovery after an ambiguous start. Null is NOT proof that start failed:
+   * provider history may be delayed or expired. Never release a reservation on null. */
+  async findByOutput(lecture:string,recording:string):Promise<RecordingReceipt|null>{
+   const expectedRoom=room(lecture);if(!uuid.test(recording))throw new RecordingProviderError(false);
+   const data=await request('ListEgress',{roomName:expectedRoom},expectedRoom,false);
+   if(!Array.isArray(data.items))throw new RecordingProviderError(false);
+   const matches:RecordingReceipt[]=[];
+   for(const value of data.items){
+    if(!value||typeof value!=='object'||Array.isArray(value))throw new RecordingProviderError(false);
+    const item=value as Record<string,unknown>;
+    const composite=item.roomComposite??item.room_composite;
+    if(!composite||typeof composite!=='object'||Array.isArray(composite))continue;
+    const requestBody=composite as Record<string,unknown>;
+    const outputs=requestBody.fileOutputs??requestBody.file_outputs;
+    if(!Array.isArray(outputs))continue;
+    const targets=outputs.filter(output=>output&&typeof output==='object'&&output.filepath===recording+'.mp4');
+    if(targets.length===0)continue;
+    // Match the original request, never a result URL or a filename suffix.
+    if(targets.length!==1||outputs.length!==1||(requestBody.roomName??requestBody.room_name)!==expectedRoom)throw new RecordingProviderError(false);
+    const target=targets[0];
+    if(!target.s3||target.s3.bucket!=='lecture-recordings'||target.s3.endpoint!==config.s3.endpoint||!config.s3.endpoint)throw new RecordingProviderError(false);
+    matches.push(receipt(item,expectedRoom));
+   }
+   if(matches.length>1)throw new RecordingProviderError(false);
+   return matches[0]??null;
+  },
   async stop(lecture:string,id:string):Promise<RecordingReceipt>{
    const current=await getStatus(lecture,id);
    if(!['starting','active'].includes(current.state))return current;

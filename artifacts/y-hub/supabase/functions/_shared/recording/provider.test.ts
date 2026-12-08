@@ -44,3 +44,36 @@ it('can stop an existing job after upload credentials become unavailable',async(
  const provider=createRecordingProvider({...config,s3:{endpoint:'',region:'',accessKey:'',secret:''}},fetcher);expect((await provider.stop(lecture,id)).state).toBe('ending');
  await expect(provider.start(lecture,recording)).rejects.toMatchObject({ambiguous:false});expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+const discoveryItem=()=>({egressId:id,roomName:room,status:1,roomComposite:{roomName:room,fileOutputs:[{filepath:recording+'.mp4',s3:{bucket:'lecture-recordings',endpoint:config.s3.endpoint}}]}});
+it('discovers an ambiguous start by exact reserved output without sending a mutation',async()=>{
+ fetcher.mockResolvedValue(json({items:[discoveryItem()]}));
+ expect(await api().findByOutput(lecture,recording)).toEqual({id,room,state:'active'});
+ expect(fetcher).toHaveBeenCalledOnce();expect(String(fetcher.mock.calls[0][0])).toContain('/ListEgress');
+ expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({roomName:room});
+});
+it('supports protobuf snake-case request fields without exposing storage details',async()=>{
+ const item=discoveryItem();fetcher.mockResolvedValue(json({items:[{egress_id:id,room_name:room,status:'EGRESS_COMPLETE',room_composite:{room_name:room,file_outputs:item.roomComposite.fileOutputs}}]}));
+ expect(await api().findByOutput(lecture,recording)).toEqual({id,room,state:'complete'});
+});
+it('does not infer failure from missing or unrelated provider history',async()=>{
+ for(const items of [[],[{...discoveryItem(),roomComposite:{roomName:room,fileOutputs:[{filepath:'other.mp4'}]}}],[{egressId:id,roomName:room,fileResults:[{filename:recording+'.mp4'}]}]]){
+  fetcher.mockResolvedValue(json({items}));expect(await api().findByOutput(lecture,recording)).toBeNull();
+ }
+});
+it('rejects duplicate matches rather than choosing an arbitrary recording',async()=>{
+ fetcher.mockResolvedValue(json({items:[discoveryItem(),{...discoveryItem(),egressId:'EG_other'}]}));await expect(api().findByOutput(lecture,recording)).rejects.toBeInstanceOf(RecordingProviderError);
+});
+it.each(['bucket','endpoint','room','status','multiple'])('rejects conflicting discovery evidence: %s',async kind=>{
+ const item=discoveryItem();
+ if(kind==='bucket')item.roomComposite.fileOutputs[0].s3.bucket='public';
+ if(kind==='endpoint')item.roomComposite.fileOutputs[0].s3.endpoint='https://foreign.test';
+ if(kind==='room')item.roomName='foreign';
+ if(kind==='status')item.status=99;
+ if(kind==='multiple')item.roomComposite.fileOutputs.push({...item.roomComposite.fileOutputs[0],filepath:'extra.mp4'});
+ fetcher.mockResolvedValue(json({items:[item]}));await expect(api().findByOutput(lecture,recording)).rejects.toBeInstanceOf(RecordingProviderError);
+});
+it('fails closed on unavailable history and invalid job input',async()=>{
+ await expect(api().findByOutput(lecture,'bad')).rejects.toBeInstanceOf(RecordingProviderError);expect(fetcher).not.toHaveBeenCalled();
+ fetcher.mockRejectedValue(new Error('private-upstream-detail'));await expect(api().findByOutput(lecture,recording)).rejects.toMatchObject({ambiguous:false});expect(fetcher).toHaveBeenCalledOnce();
+});
