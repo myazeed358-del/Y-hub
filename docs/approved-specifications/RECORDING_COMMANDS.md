@@ -1,3 +1,13 @@
+# Provider history discovery — 2026-12-08
+
+Implementation `f26fe35`. Validation:2732 Vitest/288 files, types/guards/build;25 focused provider cases (10 new) and strict server types passed. Python TestClient stalled inside network isolation; after stopping that process, all36 Python cases passed separately with the restriction lifted. This was not an uninterrupted full-script pass.
+
+Decision46 remains partial. The server-only provider adapter now exposes read-only `findByOutput(lecture, job)` for ambiguous starts. It queries ListEgress for the exact lecture room and requires one matching room-composite request with the reserved UUID.mp4 path, one file output, the private lecture-recordings bucket and the configured storage endpoint. Exact room and Egress ID/status validation still applies. Matching duplicate jobs or conflicting storage evidence fail closed. Public receipts contain only ID, room and state; upstream request credentials are not returned.
+
+The request field layout was checked against the installed @livekit/protocol1.52.1 EgressInfo and RoomCompositeEgressRequest definitions. Camel-case and protobuf snake-case JSON are covered. Result URLs/filename suffixes are not accepted as identity evidence. No automatic start/stop or reservation release is performed. An empty list, unavailable history or a different/unsupported request shape cannot prove the original start failed; provider history can be delayed or expired.
+
+This is discovery evidence only: durable reconciliation RPCs with revision fencing, scheduling, HTTP controls, source/calendar/catalog completion and real provider verification remain outstanding. No database migration or production call was added. Last read-only Supabase inventory remains the2026-12-07 snapshot (64 registered, five local migrations absent); it was not recertified for this transport-only change. No browser or SQL rerun is claimed. Counts42 locally complete/29 partial/0 not started remain unchanged.
+
 # Durable recording command reservations — 2026-12-07
 
 Decision46 progresses but remains partial. Migration20261207143201 adds private recording_jobs, separate from playable recording catalog entries. Authenticated current managers reserve a start with a stable request UUID; repeated requests return the same job. A partial unique index and lecture lock permit one unresolved job per lecture. Server-generated job IDs become the provider adapter's UUID.mp4 object identity. Reassignment revokes the old manager. Start requires an open online lecture in its join window; dispatch rechecks current management, closure and wall-clock eligibility after acquiring locks.
