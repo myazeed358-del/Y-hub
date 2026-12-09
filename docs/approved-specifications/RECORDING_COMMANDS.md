@@ -1,3 +1,13 @@
+# Durable provider reconciliation — 2026-12-09
+
+Implementation `d840724`. PASS: complete architecture verification2739 Vitest/288 files,36 Python, types/guards/build; strict server types;123 SQL cases (7 new),10 native Auth/PostgREST cases (1 new). Coordinator15 cases include7 new reconciliation scenarios. No browser rerun or real provider call.
+
+Decision46 remains partial. New local migration20261209102031 adds service-only snapshot and reconciliation RPCs. Eligible jobs are dispatched, uncertain or submitted; queued and terminal jobs cannot be reconciled. The trusted worker reads the revision, discovers the exact reserved output when identity is unknown or queries the existing provider ID, then persists the observation with that revision. Concurrent stop requests, acknowledgements or reconciliation invalidate stale observations. Known provider identity cannot change. A successful reconciliation clears the old dispatch token, increments revision and writes atomic audit; an audit failure rolls back the update.
+
+Missing history and provider errors never release reservations. Only verified non-unknown provider states are accepted; terminal states finish the command job, not the playable media catalog. Service authority is the trust boundary: RPCs do not independently contact the provider. The worker must use the configured provider adapter; browser roles cannot obtain private snapshots or submit results. Provider snapshots may age between network response and persistence; revisions fence local concurrent writes, not provider time. Operational scheduling and later polling remain required.
+
+No automatic restart/stop, scheduler, HTTP entry point, user controls or playable-file ingestion was added. Real LiveKit/S3 protocol and media verification, source/calendar/catalog completion and stop-on-closure remain outstanding. New migration is local only. Fresh read-only inventory2026-12-09 still has64 registered migrations; six local recording migrations are absent. No registered alias was replayed and no production SQL/deployment/repair occurred. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # Provider history discovery — 2026-12-08
 
 Implementation `f26fe35`. Validation:2732 Vitest/288 files, types/guards/build;25 focused provider cases (10 new) and strict server types passed. Python TestClient stalled inside network isolation; after stopping that process, all36 Python cases passed separately with the restriction lifted. This was not an uninterrupted full-script pass.
