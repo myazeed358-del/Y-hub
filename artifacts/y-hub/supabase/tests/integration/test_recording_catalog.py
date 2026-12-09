@@ -103,3 +103,17 @@ class RecordingCatalogHTTP(unittest.TestCase):
   recovered=self.ok('service','reconcile_recording_job',params);self.assertEqual(recovered['state'],'submitted');self.assertNotIn('provider_id',recovered)
   self.assertEqual(self.request('service','reconcile_recording_job',params)[0],409)
   self.assertEqual(self.request('service','complete_recording_command',{'p_id':j['id'],'p_token':t['token'],'p_provider_id':params['p_provider_id'],'p_provider_state':'complete'})[0],409)
+
+ def test_reconciliation_candidate_scan_is_bounded_and_service_only(self):
+  c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'})
+  for who in [None,*self.users]:
+   self.assertIn(self.request(who,'recording_reconciliation_candidates',{'p_after':None,'p_limit':5})[0],(401,403))
+  cursor=None;found=[]
+  for _ in range(100):
+   rows=self.ok('service','recording_reconciliation_candidates',{'p_after':cursor,'p_limit':5});self.assertLessEqual(len(rows),5);found.extend(rows)
+   if len(rows)<5:break
+   cursor=rows[-1]
+  else:self.fail('scan did not terminate')
+  self.assertIn(j['id'],found);self.assertEqual(len(found),len(set(found)))
+  self.assertEqual(self.request('service','recording_reconciliation_candidates',{'p_after':None,'p_limit':6})[0],400)

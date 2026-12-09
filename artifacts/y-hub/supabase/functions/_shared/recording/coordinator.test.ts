@@ -68,3 +68,10 @@ it('rejects an observation for another room before persistence',async()=>{
 it('does nothing when the job is no longer eligible',async()=>{
  rpc.mockResolvedValueOnce(null);expect(await reconcile()(id)).toBeNull();expect(findByOutput).not.toHaveBeenCalled();expect(status).not.toHaveBeenCalled();
 });
+
+import {createRecordingReconciliationWorker} from './coordinator';
+it('wires bounded candidate scanning to fresh service reconciliation snapshots',async()=>{
+ rpc.mockResolvedValueOnce([id]).mockResolvedValueOnce(null);
+ expect(await createRecordingReconciliationWorker(rpc,{findByOutput,status})()).toEqual({processed:1,failed:0,next:null});
+ expect(rpc.mock.calls).toEqual([['recording_reconciliation_candidates',{p_after:null,p_limit:5},'service'],['recording_reconciliation_snapshot',{p_id:id},'service']]);expect(findByOutput).not.toHaveBeenCalled();
+});

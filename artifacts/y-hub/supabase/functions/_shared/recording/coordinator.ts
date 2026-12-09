@@ -1,3 +1,4 @@
+import {createRecordingReconciliationBatch} from './batch.ts';
 import type {RecordingReceipt} from './provider.ts';
 /** RPC transport must use the caller's JWT for authenticated methods and a server
  * credential for service methods. Never expose this dispatcher as an unguarded API. */
@@ -56,4 +57,11 @@ export function createRecordingReconciler(rpc:Rpc,provider:{findByOutput(lecture
   if(updated.id!==id||updated.lecture!==snapshot.lecture)throw new Error('Invalid reconciliation result');
   return updated;
  };
+}
+
+export function createRecordingReconciliationWorker(rpc:Rpc,provider:Parameters<typeof createRecordingReconciler>[1]){
+ return createRecordingReconciliationBatch(
+  (after,limit)=>rpc('recording_reconciliation_candidates',{p_after:after,p_limit:limit},'service'),
+  createRecordingReconciler(rpc,provider),
+ );
 }
