@@ -1,3 +1,15 @@
+# Bounded reconciliation worker — 2026-12-09
+
+Implementation `cf8cfb9`. PASS: complete verification2758 Vitest/290 files,36 Python, types/guards/build; strict server types;126 SQL cases (3 new),11 native Auth/PostgREST cases (1 new). New9 batch cases plus1 worker wiring case. No browser rerun or real provider/media call.
+
+Decision46 remains partial. New local migration20261209114303 adds service-only recording_reconciliation_candidates(after, limit), a read-only UUID keyset scan of dispatched, uncertain and submitted jobs. Pages contain IDs only and accept limits1–5. Queued and terminal jobs are excluded. Scanning does not claim dispatch, change revision, release reservations or issue provider commands.
+
+createRecordingReconciliationWorker connects this scan to the existing fresh-snapshot/revision-fenced reconciler. It validates the entire page before processing, requires strictly increasing IDs after the supplied cursor and handles at most five jobs sequentially. A failed job increments a sanitized counter and does not block later jobs; there is no immediate retry. A short/empty page ends the pass with next=null. A full page supplies the last ID as continuation. The scheduler must persist the cursor, continue full pages, then start the next pass at null; new IDs inserted behind the cursor and failed jobs are revisited next pass. processed counts successful handling, including missing/no-longer-eligible results, not recording completion.
+
+The cursor is not a lock. Concurrent workers may repeat read-only provider queries; persistence is fenced by each job revision. No lease, timeout-based release or repeated start is introduced. There is still no deployed scheduler, scheduler HTTP authentication, cursor store, polling cadence/backoff or runtime time-budget enforcement. The runner is an injected server module, not an operational cron deployment. These remain rollout work before enabling commands. Browser controls, stop-on-closure, source/calendar/catalog completion and real media/provider verification also remain outstanding.
+
+Fresh read-only Supabase inventory remains64 registered; seven local recording migrations absent including this new scan migration. No production SQL/deployment/repair or registered alias reapplication occurred. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # Opt-in command HTTP boundary — 2026-12-09
 
 Implementation `f9f1d20`. PASS: complete verification2748 Vitest/289 files,36 Python, types/guards/build;9 new HTTP-handler cases and strict server types. Upstreams are injected; SQL/native Auth/browser suites were not rerun in this no-schema-change batch.
