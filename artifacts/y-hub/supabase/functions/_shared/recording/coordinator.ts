@@ -40,3 +40,20 @@ export function createRecordingCoordinator(rpc:Rpc,provider:Provider){
   },
  };
 }
+
+/** Trusted worker only. A missing provider result never changes the reservation. */
+export function createRecordingReconciler(rpc:Rpc,provider:{findByOutput(lecture:string,id:string):Promise<RecordingReceipt|null>;status(lecture:string,id:string):Promise<RecordingReceipt>}){
+ return async(id:string)=>{
+  if(!uuid.test(id))throw new Error('Invalid recording job');
+  const raw=await rpc('recording_reconciliation_snapshot',{p_id:id},'service');
+  if(raw===null)return null;
+  const snapshot=job(raw),providerId=(raw as {provider_id:unknown}).provider_id;
+  if(snapshot.id!==id||!['start_dispatched','stop_dispatched','uncertain','submitted'].includes(snapshot.state)||(providerId!==null&&(typeof providerId!=='string'||!/^EG_[a-zA-Z0-9_-]{1,128}$/.test(providerId))))throw new Error('Invalid reconciliation snapshot');
+  const result=providerId===null?await provider.findByOutput(snapshot.lecture,id):await provider.status(snapshot.lecture,providerId);
+  if(result===null)return snapshot;
+  if(result.room!=='yhub-lecture-'+snapshot.lecture||(providerId!==null&&result.id!==providerId))throw new Error('Provider observation scope mismatch');
+  const updated=job(await rpc('reconcile_recording_job',{p_id:id,p_revision:snapshot.revision,p_provider_id:result.id,p_provider_state:result.state},'service'));
+  if(updated.id!==id||updated.lecture!==snapshot.lecture)throw new Error('Invalid reconciliation result');
+  return updated;
+ };
+}

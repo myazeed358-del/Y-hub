@@ -91,3 +91,15 @@ class RecordingCatalogHTTP(unittest.TestCase):
   self.assertEqual(self.ok('new','latest_recording_job',{'p_lecture':l})['state'],'cancelled')
   j=self.ok('new','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
   self.assertEqual(self.ok('new','request_recording_stop',{'p_id':j['id'],'p_revision':j['revision']})['state'],'cancelled')
+
+ def test_reconciliation_is_service_only_and_fences_old_receipts(self):
+  c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  t=self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'})
+  for who in [None,*self.users]:
+   self.assertIn(self.request(who,'recording_reconciliation_snapshot',{'p_id':j['id']})[0],(401,403))
+   self.assertIn(self.request(who,'reconcile_recording_job',{'p_id':j['id'],'p_revision':1,'p_provider_id':'EG_test','p_provider_state':'active'})[0],(401,403))
+  s=self.ok('service','recording_reconciliation_snapshot',{'p_id':j['id']})
+  params={'p_id':j['id'],'p_revision':s['revision'],'p_provider_id':'EG_'+uuid.uuid4().hex,'p_provider_state':'active'}
+  recovered=self.ok('service','reconcile_recording_job',params);self.assertEqual(recovered['state'],'submitted');self.assertNotIn('provider_id',recovered)
+  self.assertEqual(self.request('service','reconcile_recording_job',params)[0],409)
+  self.assertEqual(self.request('service','complete_recording_command',{'p_id':j['id'],'p_token':t['token'],'p_provider_id':params['p_provider_id'],'p_provider_state':'complete'})[0],409)

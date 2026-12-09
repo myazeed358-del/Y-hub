@@ -39,3 +39,32 @@ it('returns only public receipt fields even when transport includes unexpected s
  rpc.mockResolvedValueOnce({...reserved,dispatch_token:'private'}).mockResolvedValueOnce(null).mockResolvedValueOnce({...reserved,dispatch_token:'private'});
  expect(await controller().start(lecture,id)).toEqual(reserved);
 });
+
+import {createRecordingReconciler} from './coordinator';
+const findByOutput=vi.fn(),status=vi.fn();
+const reconcile=()=>createRecordingReconciler(rpc,{findByOutput,status});
+const observed={id,lecture,state:'uncertain',revision:2,provider_state:'unknown',provider_id:null};
+it('persists discovered identity with the snapshot revision through service authority',async()=>{
+ rpc.mockResolvedValueOnce(observed).mockResolvedValueOnce({...reserved,state:'submitted',revision:3});findByOutput.mockResolvedValue({id:'EG_found',room:'yhub-lecture-'+lecture,state:'active'});
+ await reconcile()(id);expect(findByOutput).toHaveBeenCalledWith(lecture,id);expect(rpc.mock.calls[1]).toEqual(['reconcile_recording_job',{p_id:id,p_revision:2,p_provider_id:'EG_found',p_provider_state:'active'},'service']);
+});
+it('keeps a reservation unchanged when history has no match',async()=>{
+ rpc.mockResolvedValueOnce(observed);findByOutput.mockResolvedValue(null);expect((await reconcile()(id))?.state).toBe('uncertain');expect(rpc).toHaveBeenCalledOnce();
+});
+it('queries the exact known provider identity instead of searching again',async()=>{
+ rpc.mockResolvedValueOnce({...observed,provider_id:'EG_known'}).mockResolvedValueOnce({...reserved,state:'finished',revision:3});status.mockResolvedValue({id:'EG_known',room:'yhub-lecture-'+lecture,state:'complete'});
+ await reconcile()(id);expect(status).toHaveBeenCalledWith(lecture,'EG_known');expect(findByOutput).not.toHaveBeenCalled();
+});
+it('does not write or retry after unavailable history',async()=>{
+ rpc.mockResolvedValueOnce(observed);findByOutput.mockRejectedValue(new Error('unavailable'));await expect(reconcile()(id)).rejects.toThrow('unavailable');expect(rpc).toHaveBeenCalledOnce();
+});
+it('does not retry stale persistence with a newer revision',async()=>{
+ rpc.mockResolvedValueOnce(observed).mockRejectedValueOnce(new Error('stale'));findByOutput.mockResolvedValue({id:'EG_found',room:'yhub-lecture-'+lecture,state:'active'});
+ await expect(reconcile()(id)).rejects.toThrow('stale');expect(rpc).toHaveBeenCalledTimes(2);expect(findByOutput).toHaveBeenCalledOnce();
+});
+it('rejects an observation for another room before persistence',async()=>{
+ rpc.mockResolvedValueOnce(observed);findByOutput.mockResolvedValue({id:'EG_found',room:'foreign',state:'active'});await expect(reconcile()(id)).rejects.toThrow();expect(rpc).toHaveBeenCalledOnce();
+});
+it('does nothing when the job is no longer eligible',async()=>{
+ rpc.mockResolvedValueOnce(null);expect(await reconcile()(id)).toBeNull();expect(findByOutput).not.toHaveBeenCalled();expect(status).not.toHaveBeenCalled();
+});
