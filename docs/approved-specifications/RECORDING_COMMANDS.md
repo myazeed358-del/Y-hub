@@ -1,3 +1,15 @@
+# Opt-in command HTTP boundary — 2026-12-09
+
+Implementation `f9f1d20`. PASS: complete verification2748 Vitest/289 files,36 Python, types/guards/build;9 new HTTP-handler cases and strict server types. Upstreams are injected; SQL/native Auth/browser suites were not rerun in this no-schema-change batch.
+
+Decision46 remains partial. The new recording-command Edge entry point connects verified Auth, caller-JWT reservation, service-only dispatch and the existing provider transport. It supports POST start {action,lecture,request_id} and stop {action,id,revision}. Stable request_id reuse is required after an uncertain start response; never invent a new ID to bypass an unresolved reservation. There is no public reconciliation action and caller-supplied provider identities or extra authority fields are rejected. Responses are public job receipts, not proof of playable media.
+
+RECORDING_COMMANDS_ENABLED must be true; default is disabled. Server configuration uses SUPABASE_URL/ANON_KEY/SERVICE_ROLE_KEY, YHUB_BROWSER_ORIGINS, LIVEKIT_URL/API_KEY/API_SECRET and RECORDING_S3_ENDPOINT/REGION/ACCESS_KEY/SECRET. Storage bucket remains lecture-recordings. These are secret environment references, not values to commit. The server still permits stop without upload credentials. Do not enable until reviewed migrations, trusted reconciliation operation and provider/media verification are ready. No deployment or environment changes were made.
+
+Origin allowlist, bearer validation, verified Auth, bounded request/upstream bodies, redirect refusal, upstream deadline and no-store responses protect the HTTP boundary. Reservation and dispatch still recheck current DB authorization. 401/403/409 propagate as generic errors; other failures do not reveal upstream messages. Provider/acknowledgement failures never retry a mutation. The platform JWT check is also enabled in local config. No browser controls, polling scheduler, automatic stop-on-closure or source/calendar/catalog completion were added. Native Auth/PostgREST behavior was proven in the prior migration batch; these HTTP tests inject upstreams and do not prove deployed interoperability.
+
+No schema change or fresh production inventory this batch. Last2026-12-09 read-only inventory:64 registered, six local recording migrations absent. No production SQL/deployment. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # Durable provider reconciliation — 2026-12-09
 
 Implementation `d840724`. PASS: complete architecture verification2739 Vitest/288 files,36 Python, types/guards/build; strict server types;123 SQL cases (7 new),10 native Auth/PostgREST cases (1 new). Coordinator15 cases include7 new reconciliation scenarios. No browser rerun or real provider call.
