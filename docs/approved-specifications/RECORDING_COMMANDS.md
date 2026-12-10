@@ -1,3 +1,13 @@
+# Opt-in moderator recording controls — 2026-12-10
+
+Implementation `a6065f6`. PASS: complete verification2784 Vitest/293 files,36 Python, types/guards/build;10 new tests and2 Chromium scenarios. No SQL/native Auth rerun for this UI-only change.
+
+Decision46 remains partial. VITE_RECORDING_COMMANDS_ENABLED=true now shows start/stop/refresh controls only for a connected participant currently identified as moderator. The default is hidden. Role loss or disconnect removes the controls, and existing database authorization remains authoritative. The repository uses caller-authenticated latest_recording_job and recording-command only, validates receipt state/identity/revision, rejects mismatched scope and strips unknown fields.
+
+Controls load current server state before enabling commands. They serialize operations, block new starts for unresolved jobs, cancel still-queued starts, send loaded revision for stop, and force refresh after errors. A failed start retains its request UUID within the mounted view and reuses it after a no-job refresh; observing a server job clears that pending request identity. No automatic mutation retry or polling occurs. On remount, the current job is loaded again and unresolved reservations block starting; the UUID itself is not persisted in browser storage. Late results from a previous lecture are ignored. Unknown/dispatched states remain blocked pending server reconciliation. Accepted requests are explicitly distinguished from ready media; participant recording notice still comes from the provider.
+
+Browser verification covers390px Arabic and1280px English with synthetic Auth/data/provider, start/stop/disconnect and no overflow; the Arabic screenshot was inspected. This proves UI behavior, not actual provider/storage operation. No production feature flag, endpoint or migration was activated. Cron registration/deployment, stop-on-closure, source/calendar/catalog completion and real media verification remain outstanding. Last inventory earlier2026-12-10 was64 registered/eight local migrations absent; not recertified for this UI-only batch. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # Authenticated scheduler trigger — 2026-12-10
 
 Implementation `689a919`. PASS: complete verification2774 Vitest/291 files,36 Python, types/guards/build;11 new handler cases and strict server types. SQL/native Auth/browser suites were not rerun in this no-schema-change batch. No real provider call.
