@@ -1,3 +1,15 @@
+# Durable scheduler checkpoint — 2026-12-10
+
+Implementation `b28f1a0`. PASS: complete verification2763 Vitest/290 files,36 Python, types/guards/build; strict server types;131 SQL cases (5 new),12 native Auth/PostgREST cases (1 new). Coordinator21 cases include5 new scheduler scenarios. No browser rerun or real provider/media call.
+
+Decision46 remains partial. New local migration20261210144307 stores a singleton reconciliation cursor, pending server-derived cursor, random lease token, lease deadline and next-run time in a private RLS table. Only service-only claim/finish RPCs can access it. Row locking allows one claim during a valid five-minute lease; the claim freezes up to five candidate IDs and the pending cursor. Completion accepts the matching unexpired token only and atomically saves that server-owned cursor. Callers cannot choose a checkpoint. Old/replayed/expired completions fail.
+
+The scheduled reconciler processes the frozen candidate page using fresh per-job snapshots and saves the checkpoint once. A malformed page or lost acknowledgement is not immediately retried. A lost claim or crash leaves the old cursor until the observation lease expires, allowing safe re-reading. This is solely a lease for read-only provider observations, never a reclamation of start/stop dispatch. An old worker can continue after lease expiry; per-job revisions and scheduler tokens fence stale writes, but provider reads may overlap. No absolute exclusion or exactly-once execution is claimed.
+
+Successful full pages wait one second, end-of-pass/empty pages wait30 seconds, and pages with failed observations wait60 seconds before another claim. Failed jobs are revisited next pass. The injected worker returns only busy/processed/failed; private tokens are not exposed. No authenticated scheduler HTTP trigger, cron registration, hard runtime cancellation or real deployment was added. Stop-on-closure, controls, source/calendar/catalog completion and real provider/media verification remain outstanding; command delivery stays disabled by default.
+
+Fresh read-only inventory2026-12-10:64 registered migrations, eight local recording migrations absent including this checkpoint migration. No production writes, deployment, repair or registered alias replay. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # Bounded reconciliation worker — 2026-12-09
 
 Implementation `cf8cfb9`. PASS: complete verification2758 Vitest/290 files,36 Python, types/guards/build; strict server types;126 SQL cases (3 new),11 native Auth/PostgREST cases (1 new). New9 batch cases plus1 worker wiring case. No browser rerun or real provider/media call.
