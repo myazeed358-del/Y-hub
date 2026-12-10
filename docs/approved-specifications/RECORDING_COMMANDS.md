@@ -1,3 +1,15 @@
+# One-shot closure stop — 2026-12-10
+
+Implementation `d5c1b70`. PASS: complete verification2788 Vitest/293 files,36 Python, types/guards/build; strict server types;136 SQL (5 new),13 native Auth/PostgREST (1 new),4 new lifecycle cases. No browser rerun or real provider/media call.
+
+Decision46 remains partial. New local migration20261210185254 adds a private per-job closure_stop_claimed marker and service-only claim_closed_recording_stop(id, revision). After fresh provider status is persisted, the scheduled lifecycle reconciler asks for a closure-stop receipt. The database locks lecture then job, checks revision and current closure/cancellation/end-time/deletion, and permits only a known provider identity in submitted starting/active state. Ending, terminal, unknown-identity and non-submitted jobs cannot dispatch. Live room closure includes the existing host-grace closure record once committed. The claim atomically marks the attempt consumed, transitions to stop_dispatched, creates a token and audits; concurrent/stale claims cannot both succeed. Current instructor reassignment does not prevent system cleanup after closure.
+
+The provider adapter rechecks exact Egress/room before StopEgress. Completion uses the existing fenced acknowledgement. Provider failure records unknown; acknowledgement loss propagates without retry. Lost closure claims are not reclaimed, even after reconciliation observes active again. This prioritizes avoiding automatic replay over guaranteeing eventual stop: unresolved failures may need current-manager intervention. Only one automatic closure-stop attempt is allowed per job; explicit manual stop remains possible through its existing authorization path.
+
+Scheduler calls now may issue this guarded StopEgress mutation, not only read provider observations. Scheduler lease expiry still cannot reset the one-time command marker. Runtime cancellation may leave an unacknowledged attempt whose provider result must be reconciled. Closure detection is polling-based, not instantaneous; actual timing depends on cron activation and backlog. A terminal command does not prove a playable file. Queued start cancellation still occurs at normal dispatch; this batch does not add a new queued-start sweep.
+
+No cron registration, deployment, production mutation or real provider/S3 call occurred. Source/calendar/catalog completion, playable media processing and real operational verification remain outstanding. Fresh read-only inventory64 registered/nine local recording migrations absent; no alias replay/repair. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # Opt-in moderator recording controls — 2026-12-10
 
 Implementation `a6065f6`. PASS: complete verification2784 Vitest/293 files,36 Python, types/guards/build;10 new tests and2 Chromium scenarios. No SQL/native Auth rerun for this UI-only change.
