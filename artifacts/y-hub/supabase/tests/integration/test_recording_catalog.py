@@ -117,3 +117,13 @@ class RecordingCatalogHTTP(unittest.TestCase):
   else:self.fail('scan did not terminate')
   self.assertIn(j['id'],found);self.assertEqual(len(found),len(set(found)))
   self.assertEqual(self.request('service','recording_reconciliation_candidates',{'p_after':None,'p_limit':6})[0],400)
+
+ def test_scheduler_lease_checkpoint_is_service_only_and_fenced(self):
+  for who in [None,*self.users]:
+   self.assertIn(self.request(who,'claim_recording_reconciliation_batch',{})[0],(401,403))
+   self.assertIn(self.request(who,'finish_recording_reconciliation_batch',{'p_token':str(uuid.uuid4()),'p_failed':False})[0],(401,403))
+  t=self.ok('service','claim_recording_reconciliation_batch',{});self.assertIsNotNone(t)
+  self.assertIsNone(self.ok('service','claim_recording_reconciliation_batch',{}))
+  args={'p_token':t['token'],'p_failed':False};self.assertTrue(self.ok('service','finish_recording_reconciliation_batch',args))
+  self.assertEqual(self.request('service','finish_recording_reconciliation_batch',args)[0],409)
+  self.assertIsNone(self.ok('service','claim_recording_reconciliation_batch',{}))

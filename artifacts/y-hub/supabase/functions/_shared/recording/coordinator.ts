@@ -65,3 +65,19 @@ export function createRecordingReconciliationWorker(rpc:Rpc,provider:Parameters<
   createRecordingReconciler(rpc,provider),
  );
 }
+
+/** Leases only provider observations; never reclaims or replays start/stop commands. */
+export function createScheduledRecordingReconciler(rpc:Rpc,provider:Parameters<typeof createRecordingReconciler>[1]){
+ return async()=>{
+  const raw=await rpc('claim_recording_reconciliation_batch',{},'service');
+  if(raw===null)return {busy:true};
+  const ticket=raw as {token:string;after:string|null;ids:unknown};
+  if(!ticket||!uuid.test(ticket.token)||(ticket.after!==null&&(typeof ticket.after!=='string'||!uuid.test(ticket.after))))throw new Error('Invalid scheduler receipt');
+  const run=createRecordingReconciliationBatch(async()=>ticket.ids,createRecordingReconciler(rpc,provider));
+  const result=await run(ticket.after);
+  // Failed jobs are revisited next pass. A lost completion never repeats mutations.
+  const saved=await rpc('finish_recording_reconciliation_batch',{p_token:ticket.token,p_failed:result.failed>0},'service');
+  if(saved!==true)throw new Error('Scheduler checkpoint unconfirmed');
+  return {busy:false,processed:result.processed,failed:result.failed};
+ };
+}

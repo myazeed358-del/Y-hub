@@ -75,3 +75,23 @@ it('wires bounded candidate scanning to fresh service reconciliation snapshots',
  expect(await createRecordingReconciliationWorker(rpc,{findByOutput,status})()).toEqual({processed:1,failed:0,next:null});
  expect(rpc.mock.calls).toEqual([['recording_reconciliation_candidates',{p_after:null,p_limit:5},'service'],['recording_reconciliation_snapshot',{p_id:id},'service']]);expect(findByOutput).not.toHaveBeenCalled();
 });
+
+import {createScheduledRecordingReconciler} from './coordinator';
+const scheduled=()=>createScheduledRecordingReconciler(rpc,{findByOutput,status});
+it('does no work when the scheduler lease is busy or not due',async()=>{
+ rpc.mockResolvedValueOnce(null);expect(await scheduled()()).toEqual({busy:true});expect(rpc).toHaveBeenCalledOnce();
+});
+it('finishes the leased page using its private token without exposing it',async()=>{
+ rpc.mockResolvedValueOnce({token,after:null,ids:[id]}).mockResolvedValueOnce(null).mockResolvedValueOnce(true);
+ expect(await scheduled()()).toEqual({busy:false,processed:1,failed:0});expect(rpc.mock.calls[2]).toEqual(['finish_recording_reconciliation_batch',{p_token:token,p_failed:false},'service']);
+});
+it('checkpoints a page with failed observations and requests backoff',async()=>{
+ rpc.mockResolvedValueOnce({token,after:null,ids:[id]}).mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce(true);
+ expect(await scheduled()()).toEqual({busy:false,processed:0,failed:1});expect(rpc.mock.calls[2][1]).toEqual({p_token:token,p_failed:true});
+});
+it('does not checkpoint an invalid leased page',async()=>{
+ rpc.mockResolvedValueOnce({token,after:null,ids:['bad']});await expect(scheduled()()).rejects.toThrow();expect(rpc).toHaveBeenCalledOnce();
+});
+it('does not retry after a lost scheduler checkpoint acknowledgement',async()=>{
+ rpc.mockResolvedValueOnce({token,after:null,ids:[]}).mockRejectedValueOnce(new Error('lost'));await expect(scheduled()()).rejects.toThrow('lost');expect(rpc).toHaveBeenCalledTimes(2);
+});
