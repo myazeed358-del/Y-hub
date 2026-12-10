@@ -1,3 +1,15 @@
+# Authenticated scheduler trigger — 2026-12-10
+
+Implementation `689a919`. PASS: complete verification2774 Vitest/291 files,36 Python, types/guards/build;11 new handler cases and strict server types. SQL/native Auth/browser suites were not rerun in this no-schema-change batch. No real provider call.
+
+Decision46 remains partial. recording-reconcile is a new opt-in Edge entry point for an empty server POST. It requires the exact service bearer plus a dedicated RECORDING_RECONCILE_SECRET of at least32 characters, compared using fixed-length SHA-256 digests; platform JWT verification also remains enabled. Any Origin header, non-POST method, request body or client-selected job is rejected. The server-owned leased page remains authoritative. Replies expose only busy/processed/failed counters or generic errors with no-store headers; tokens and upstream errors are not returned.
+
+RECORDING_RECONCILIATION_ENABLED defaults to false. Other server variables: SUPABASE_URL/SERVICE_ROLE_KEY, LIVEKIT_URL/API_KEY/API_SECRET and RECORDING_S3_ENDPOINT/REGION. Reconciliation only reads provider history/status, so no S3 access/secret credentials are supplied by this entry point. The endpoint wires the real scheduled coordinator and provider transport. A45-second request-wide abort signal is combined with incoming cancellation and provider deadlines. Every fetch checks cancellation before sending and after response; RPC bodies are bounded to64KiB. Redirects are refused. Cancellation prevents later observations/checkpoint calls; already accepted database writes may still commit. An incomplete page retains its lease and previous cursor for later read-only recovery.
+
+A busy/not-due response is200; a completed page with failed observations returns503 after saving its backoff checkpoint. A timeout returns a generic503 without advancing the cursor. Cancellation relies on the runtime fetch respecting AbortSignal; it is not process termination or a guarantee to undo accepted writes. Tests exercise actual coordinator/provider code with injected HTTP upstreams, including a stalled transport, request cancellation, bad credentials and oversized response. No real provider/media or deployed gateway proof is claimed.
+
+Still missing: actual cron registration and deployment, operational provider verification, browser controls, stop-on-closure, source/calendar/catalog completion and playable media processing. No production deployment, secrets configuration or cron job was created. No schema changes this batch; last read-only inventory earlier2026-12-10 was64 registered/eight local recording migrations absent and was not recertified. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # Durable scheduler checkpoint — 2026-12-10
 
 Implementation `b28f1a0`. PASS: complete verification2763 Vitest/290 files,36 Python, types/guards/build; strict server types;131 SQL cases (5 new),12 native Auth/PostgREST cases (1 new). Coordinator21 cases include5 new scheduler scenarios. No browser rerun or real provider/media call.
