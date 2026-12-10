@@ -1,3 +1,4 @@
+import {RecordingControls} from './recordings/RecordingControls';
 import {useEffect,useRef,useState} from 'react';
 import {Button} from '@workspace/y-hub-ds/components/ui/button';
 import {livekitProvider,type LectureConnection,type LectureParticipant,type LectureChat} from './provider';
@@ -36,6 +37,7 @@ export function LectureRoom({lecture,ar,onLeave}:{lecture:string;ar:boolean;onLe
  {!ready&&!error&&<p role="status">{connectionStatus==='reconnecting'?(ar?'جارٍ إعادة الاتصال والتحقق من صلاحية الدخول…':'Reconnecting and checking access…'):(ar?'جارٍ الاتصال…':'Connecting…')}</p>}
  {connectionStatus==='failed'&&<Button variant="outline" onClick={()=>retry.current()}>{ar?'إعادة الاتصال':'Retry connection'}</Button>}
  <p className="rounded-lg border border-border p-3 text-sm" role={ready&&recording===true?'status':undefined} aria-live="polite">{ready&&recording===true?(ar?'يجري تسجيل هذه المحاضرة. قد يُحفظ الصوت والفيديو ومشاركة الشاشة.':'This lecture is being recorded. Audio, video and screen sharing may be saved.'):ready&&recording===false?(ar?'المزود لا يبلّغ عن تسجيل جارٍ.':'The provider reports no active recording.'):(ar?'تعذّر تأكيد حالة التسجيل حاليًا.':'Recording status is currently unconfirmed.')}</p>
+ {import.meta.env.VITE_RECORDING_COMMANDS_ENABLED==='true'&&ready&&moderator&&<RecordingControls key={lecture} lecture={lecture} ar={ar}/>}
  <div className="flex flex-wrap gap-2">
  <Button disabled={!ready||busy} onClick={()=>void action((target,isCurrent)=>device(target,isCurrent,'microphone',!mic,setMic))}>{mic?(ar?'كتم الميكروفون':'Mute microphone'):(ar?'تشغيل الميكروفون':'Enable microphone')}</Button>
  <Button disabled={!ready||busy} onClick={()=>void action((target,isCurrent)=>device(target,isCurrent,'camera',!camera,setCamera))}>{camera?(ar?'إيقاف الكاميرا':'Stop camera'):(ar?'تشغيل الكاميرا':'Enable camera')}</Button>

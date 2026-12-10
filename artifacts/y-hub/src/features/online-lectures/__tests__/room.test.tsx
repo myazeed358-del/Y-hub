@@ -3,8 +3,9 @@ import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 const mock=vi.hoisted(()=>({join:vi.fn(),end:vi.fn(),remove:vi.fn(),connect:vi.fn(),disconnect:vi.fn(),microphone:vi.fn(),camera:vi.fn(),screen:vi.fn(),send:vi.fn(),audio:vi.fn()}));
 vi.mock('../repository',()=>({lectureAccess:mock}));
 vi.mock('../provider',()=>({livekitProvider:mock}));
+vi.mock('../recordings/RecordingControls',()=>({RecordingControls:()=> <div>Recording manager tools</div>}));
 import {LectureRoom} from '../LectureRoom';
-afterEach(cleanup);
+afterEach(()=>{cleanup();vi.unstubAllEnvs();});
 beforeEach(()=>{vi.resetAllMocks();mock.join.mockResolvedValue({url:'wss://media.test',token:'server-token',moderator:false});mock.connect.mockResolvedValue({...mock,participants:()=>[{id:'student',name:'Student',local:false,moderator:false,tracks:[]}]});});
 it('does not connect or request camera/mic when server admission is denied',async()=>{
  mock.join.mockRejectedValue(new Error('denied'));render(<LectureRoom lecture="l" ar={false} onLeave={()=>{}}/>);
@@ -119,4 +120,13 @@ it.each([true,false])('shows recording notice for all participants and resets it
  const view=render(<LectureRoom lecture="l" ar={ar} onLeave={()=>{}}/>);await screen.findByText(ar?'يجري تسجيل هذه المحاضرة. قد يُحفظ الصوت والفيديو ومشاركة الشاشة.':'This lecture is being recorded. Audio, video and screen sharing may be saved.');
  recording=false;act(()=>mock.connect.mock.calls[0][2]());expect(screen.getByText(ar?'المزود لا يبلّغ عن تسجيل جارٍ.':'The provider reports no active recording.')).toBeTruthy();
  await act(async()=>mock.connect.mock.calls[0][4]());recording=true;act(()=>mock.connect.mock.calls[0][2]());expect(screen.getByText(ar?'تعذّر تأكيد حالة التسجيل حاليًا.':'Recording status is currently unconfirmed.')).toBeTruthy();view.unmount();
+});
+
+it('shows opt-in recording tools only while the current participant is a connected moderator',async()=>{
+ vi.stubEnv('VITE_RECORDING_COMMANDS_ENABLED','true');let moderator=true;
+ mock.connect.mockResolvedValue({...mock,participants:()=>[{id:'host',name:'Host',local:true,moderator,tracks:[]}]});
+ render(<LectureRoom lecture="l" ar={false} onLeave={()=>{}}/>);await screen.findByText('Recording manager tools');
+ moderator=false;act(()=>mock.connect.mock.calls[0][2]());expect(screen.queryByText('Recording manager tools')).toBeNull();
+ moderator=true;act(()=>mock.connect.mock.calls[0][2]());expect(screen.getByText('Recording manager tools')).toBeTruthy();
+ await act(async()=>mock.connect.mock.calls[0][4]());expect(screen.queryByText('Recording manager tools')).toBeNull();
 });
