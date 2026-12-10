@@ -433,3 +433,15 @@ verify_jwt = true
 # Deterministic written-answer grading; source, session and engine authorization remain mandatory.
 [functions.ai-practice-answer]
 verify_jwt = true
+
+# Opt-in private range gateway also verifies Auth and current DB policy internally.
+[functions.recording-access]
+verify_jwt = true
+
+# Opt-in commands verify Auth and reserve using the caller JWT before service dispatch.
+[functions.recording-command]
+verify_jwt = true
+
+# Server scheduler additionally requires service bearer and dedicated secret internally.
+[functions.recording-reconcile]
+verify_jwt = true

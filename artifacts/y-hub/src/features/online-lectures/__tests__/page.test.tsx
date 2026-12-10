@@ -4,6 +4,7 @@ const mocks=vi.hoisted(()=>({role:'student',sections:vi.fn(),upcoming:vi.fn(),sc
 vi.mock('@/contexts/AuthContext',()=>({useAuth:()=>({user:{id:'one'},role:mocks.role})}));
 vi.mock('@/i18n/LanguageContext',()=>({useLanguage:()=>({language:'en'})}));
 vi.mock('@/shared/academic/lectures',()=>({academicLectures:mocks}));
+vi.mock('../recordings/RecordingCatalog',()=>({RecordingCatalog:()=> <p>Recording catalog</p>}));
 vi.mock('../LectureRoom',()=>({LectureRoom:()=> <p>Secure room component</p>}));
 import Page from '../OnlineLecturesPage';
 afterEach(cleanup);

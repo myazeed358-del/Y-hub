@@ -3,6 +3,7 @@ export interface LectureParticipant {id:string;name:string;local:boolean;moderat
 export interface LectureChat {id:string;sender:string;message:string}
 export interface LectureConnection {
  participants():LectureParticipant[];
+ recording?():boolean|null;
  microphone(on:boolean):Promise<void>;camera(on:boolean):Promise<void>;screen(on:boolean):Promise<void>;
  send(message:string):Promise<void>;audio():Promise<void>;disconnect():Promise<void>;
 }
@@ -13,7 +14,7 @@ export const livekitProvider:LectureProvider={
   if(!url.startsWith('wss://'))throw new Error('Secure media endpoint required');
   const room=new Room({adaptiveStream:true,dynacast:true});
   const update=()=>onUpdate();
-  for(const event of [RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,RoomEvent.ParticipantMetadataChanged,RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.LocalTrackPublished,RoomEvent.LocalTrackUnpublished,RoomEvent.TrackMuted,RoomEvent.TrackUnmuted])room.on(event,update);
+  for(const event of [RoomEvent.RecordingStatusChanged,RoomEvent.ParticipantConnected,RoomEvent.ParticipantDisconnected,RoomEvent.ParticipantMetadataChanged,RoomEvent.TrackSubscribed,RoomEvent.TrackUnsubscribed,RoomEvent.LocalTrackPublished,RoomEvent.LocalTrackUnpublished,RoomEvent.TrackMuted,RoomEvent.TrackUnmuted])room.on(event,update);
   room.on(RoomEvent.Disconnected,onDisconnect);
   // A reconnect must pass current server admission instead of reusing old access.
   room.on(RoomEvent.Reconnecting,onDisconnect);
@@ -30,7 +31,7 @@ export const livekitProvider:LectureProvider={
   }
   try{await room.connect(url,token);}catch(e){await room.disconnect();throw e;}
   room.localParticipant.on(ParticipantEvent.LocalTrackPublished,update);
-  return {participants:()=>[room.localParticipant,...room.remoteParticipants.values()].map(snapshot),
+  return {recording:()=>typeof room.isRecording==='boolean'?room.isRecording:null,participants:()=>[room.localParticipant,...room.remoteParticipants.values()].map(snapshot),
    microphone:async on=>{await room.localParticipant.setMicrophoneEnabled(on);update();},
    camera:async on=>{await room.localParticipant.setCameraEnabled(on);update();},
    screen:async on=>{await room.localParticipant.setScreenShareEnabled(on);update();},
