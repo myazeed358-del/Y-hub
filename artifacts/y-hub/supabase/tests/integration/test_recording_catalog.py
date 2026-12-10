@@ -127,3 +127,14 @@ class RecordingCatalogHTTP(unittest.TestCase):
   args={'p_token':t['token'],'p_failed':False};self.assertTrue(self.ok('service','finish_recording_reconciliation_batch',args))
   self.assertEqual(self.request('service','finish_recording_reconciliation_batch',args)[0],409)
   self.assertIsNone(self.ok('service','claim_recording_reconciliation_batch',{}))
+
+ def test_closed_recording_stop_is_service_only_and_single_use(self):
+  c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  t=self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'});provider='EG_'+uuid.uuid4().hex
+  active=self.ok('service','complete_recording_command',{'p_id':j['id'],'p_token':t['token'],'p_provider_id':provider,'p_provider_state':'active'})
+  args={'p_id':j['id'],'p_revision':active['revision']}
+  self.assertIsNone(self.ok('service','claim_closed_recording_stop',args))
+  for who in [None,*self.users]:self.assertIn(self.request(who,'claim_closed_recording_stop',args)[0],(401,403))
+  self.ok('old','end_online_lecture',{'p_lecture':l});ticket=self.ok('service','claim_closed_recording_stop',args);self.assertEqual(ticket['provider_id'],provider)
+  self.assertEqual(self.request('service','claim_closed_recording_stop',args)[0],409)
+  done=self.ok('service','complete_recording_command',{'p_id':j['id'],'p_token':ticket['token'],'p_provider_id':provider,'p_provider_state':'complete'});self.assertEqual(done['state'],'finished')

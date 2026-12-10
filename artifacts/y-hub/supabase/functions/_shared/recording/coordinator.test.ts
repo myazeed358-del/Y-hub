@@ -77,7 +77,7 @@ it('wires bounded candidate scanning to fresh service reconciliation snapshots',
 });
 
 import {createScheduledRecordingReconciler} from './coordinator';
-const scheduled=()=>createScheduledRecordingReconciler(rpc,{findByOutput,status});
+const scheduled=()=>createScheduledRecordingReconciler(rpc,{findByOutput,status,stop});
 it('does no work when the scheduler lease is busy or not due',async()=>{
  rpc.mockResolvedValueOnce(null);expect(await scheduled()()).toEqual({busy:true});expect(rpc).toHaveBeenCalledOnce();
 });
@@ -94,4 +94,20 @@ it('does not checkpoint an invalid leased page',async()=>{
 });
 it('does not retry after a lost scheduler checkpoint acknowledgement',async()=>{
  rpc.mockResolvedValueOnce({token,after:null,ids:[]}).mockRejectedValueOnce(new Error('lost'));await expect(scheduled()()).rejects.toThrow('lost');expect(rpc).toHaveBeenCalledTimes(2);
+});
+
+import {createRecordingLifecycleReconciler} from './coordinator';
+const lifecycle=()=>createRecordingLifecycleReconciler(rpc,{findByOutput,status,stop});
+function closedFixture(){rpc.mockResolvedValueOnce({...observed,provider_id:'EG_test'}).mockResolvedValueOnce({...reserved,state:'submitted',provider_state:'active',revision:3}).mockResolvedValueOnce({id,lecture,token,provider_id:'EG_test'});status.mockResolvedValue({id:'EG_test',room:'yhub-lecture-'+lecture,state:'active'});}
+it('claims closure stop after persisting verified status and acknowledges it once',async()=>{
+ closedFixture();rpc.mockResolvedValueOnce({...reserved,state:'submitted',provider_state:'ending',revision:5});await lifecycle()(id);expect(stop).toHaveBeenCalledWith(lecture,'EG_test');expect(rpc.mock.calls[2]).toEqual(['claim_closed_recording_stop',{p_id:id,p_revision:3},'service']);expect(rpc.mock.calls[3][0]).toBe('complete_recording_command');
+});
+it('does not stop an open or previously claimed recording',async()=>{
+ rpc.mockResolvedValueOnce({...observed,provider_id:'EG_test'}).mockResolvedValueOnce({...reserved,state:'submitted',provider_state:'active',revision:3}).mockResolvedValueOnce(null);status.mockResolvedValue({id:'EG_test',room:'yhub-lecture-'+lecture,state:'active'});await lifecycle()(id);expect(stop).not.toHaveBeenCalled();
+});
+it('keeps a failed closure stop uncertain without repeating the provider command',async()=>{
+ closedFixture();stop.mockRejectedValue(new Error('unknown'));rpc.mockResolvedValueOnce({...reserved,state:'uncertain',provider_state:'unknown',revision:5});expect((await lifecycle()(id))?.state).toBe('uncertain');expect(stop).toHaveBeenCalledOnce();expect(rpc.mock.calls[3][1]).toMatchObject({p_provider_id:null,p_provider_state:'unknown'});
+});
+it('does not repeat closure stop when its acknowledgement is lost',async()=>{
+ closedFixture();rpc.mockRejectedValueOnce(new Error('lost'));await expect(lifecycle()(id)).rejects.toThrow('lost');expect(stop).toHaveBeenCalledOnce();expect(rpc).toHaveBeenCalledTimes(4);
 });

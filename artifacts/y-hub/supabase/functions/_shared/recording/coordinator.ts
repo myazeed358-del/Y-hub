@@ -66,14 +66,31 @@ export function createRecordingReconciliationWorker(rpc:Rpc,provider:Parameters<
  );
 }
 
-/** Leases only provider observations; never reclaims or replays start/stop commands. */
-export function createScheduledRecordingReconciler(rpc:Rpc,provider:Parameters<typeof createRecordingReconciler>[1]){
+/** One automatic closure stop after verified provider status. Lost claims are never reclaimed. */
+export function createRecordingLifecycleReconciler(rpc:Rpc,provider:Parameters<typeof createRecordingReconciler>[1]&Pick<Provider,'stop'>){
+ const reconcile=createRecordingReconciler(rpc,provider);
+ return async(id:string)=>{
+  const current=await reconcile(id);
+  if(!current||current.state!=='submitted'||!['starting','active'].includes(current.provider_state??''))return current;
+  const raw=await rpc('claim_closed_recording_stop',{p_id:id,p_revision:current.revision},'service');
+  if(raw===null)return current;
+  const ticket=raw as {id:string;lecture:string;token:string;provider_id:string};
+  if(!ticket||ticket.id!==id||ticket.lecture!==current.lecture||!uuid.test(ticket.token)||!/^EG_[a-zA-Z0-9_-]{1,128}$/.test(ticket.provider_id))throw new Error('Invalid closure stop receipt');
+  let result:RecordingReceipt;
+  try{result=await provider.stop(ticket.lecture,ticket.provider_id);if(result.id!==ticket.provider_id||result.room!=='yhub-lecture-'+ticket.lecture)throw new Error('Provider scope mismatch');}
+  catch{return job(await rpc('complete_recording_command',{p_id:id,p_token:ticket.token,p_provider_id:null,p_provider_state:'unknown'},'service'));}
+  return job(await rpc('complete_recording_command',{p_id:id,p_token:ticket.token,p_provider_id:result.id,p_provider_state:result.state},'service'));
+ };
+}
+
+/** Scheduler leases never reclaim start/stop dispatch; closure stop has its own one-time receipt. */
+export function createScheduledRecordingReconciler(rpc:Rpc,provider:Parameters<typeof createRecordingLifecycleReconciler>[1]){
  return async()=>{
   const raw=await rpc('claim_recording_reconciliation_batch',{},'service');
   if(raw===null)return {busy:true};
   const ticket=raw as {token:string;after:string|null;ids:unknown};
   if(!ticket||!uuid.test(ticket.token)||(ticket.after!==null&&(typeof ticket.after!=='string'||!uuid.test(ticket.after))))throw new Error('Invalid scheduler receipt');
-  const run=createRecordingReconciliationBatch(async()=>ticket.ids,createRecordingReconciler(rpc,provider));
+  const run=createRecordingReconciliationBatch(async()=>ticket.ids,createRecordingLifecycleReconciler(rpc,provider));
   const result=await run(ticket.after);
   // Failed jobs are revisited next pass. A lost completion never repeats mutations.
   const saved=await rpc('finish_recording_reconciliation_batch',{p_token:ticket.token,p_failed:result.failed>0},'service');

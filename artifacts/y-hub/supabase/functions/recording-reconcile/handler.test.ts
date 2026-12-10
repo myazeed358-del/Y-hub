@@ -21,9 +21,9 @@ it('returns busy without provider calls when no batch is due',async()=>{
  const result=await handler()(request());expect(result.status).toBe(200);expect(await result.json()).toEqual({busy:true});expect(fetcher).toHaveBeenCalledOnce();expect(result.headers.get('cache-control')).toBe('no-store');
 });
 it('runs the real coordinator and provider status transport with bounded server-only responses',async()=>{
- fetcher.mockResolvedValueOnce(json({token:id,after:null,ids:[id]})).mockResolvedValueOnce(json({id,lecture,state:'uncertain',revision:2,provider_state:'unknown',provider_id:'EG_test'})).mockResolvedValueOnce(json({items:[{egressId:'EG_test',roomName:'yhub-lecture-'+lecture,status:1}]})).mockResolvedValueOnce(json({id,lecture,state:'submitted',revision:3,provider_state:'active'})).mockResolvedValueOnce(json(true));
+ fetcher.mockResolvedValueOnce(json({token:id,after:null,ids:[id]})).mockResolvedValueOnce(json({id,lecture,state:'uncertain',revision:2,provider_state:'unknown',provider_id:'EG_test'})).mockResolvedValueOnce(json({items:[{egressId:'EG_test',roomName:'yhub-lecture-'+lecture,status:1}]})).mockResolvedValueOnce(json({id,lecture,state:'submitted',revision:3,provider_state:'active'})).mockResolvedValueOnce(json(null)).mockResolvedValueOnce(json(true));
  const result=await handler()(request());expect(await result.json()).toEqual({busy:false,processed:1,failed:0});
- expect(fetcher.mock.calls.map(x=>String(x[0]).split('/').at(-1))).toEqual(['claim_recording_reconciliation_batch','recording_reconciliation_snapshot','ListEgress','reconcile_recording_job','finish_recording_reconciliation_batch']);
+ expect(fetcher.mock.calls.map(x=>String(x[0]).split('/').at(-1))).toEqual(['claim_recording_reconciliation_batch','recording_reconciliation_snapshot','ListEgress','reconcile_recording_job','claim_closed_recording_stop','finish_recording_reconciliation_batch']);
  for(const [,init] of fetcher.mock.calls){expect(init?.signal).toBeInstanceOf(AbortSignal);expect(init?.redirect).toBe('error');}
 });
 it('does not advance the cursor or persist observations after cancellation',async()=>{
