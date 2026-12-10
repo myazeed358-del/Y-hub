@@ -441,3 +441,7 @@ verify_jwt = true
 # Opt-in commands verify Auth and reserve using the caller JWT before service dispatch.
 [functions.recording-command]
 verify_jwt = true
+
+# Server scheduler additionally requires service bearer and dedicated secret internally.
+[functions.recording-reconcile]
+verify_jwt = true
