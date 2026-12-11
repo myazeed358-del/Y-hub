@@ -1,3 +1,9 @@
+# Output observation persistence — 2026-12-11
+
+Implementation `8e633fa`, PR50. [Evidence, tests and migration alias comparison](RECORDING_OUTPUT_OBSERVATIONS.md). The observer now binds provider/storage evidence to a finished/complete job and stores it through service-only, revision-fenced, idempotent and audited RPCs. Identical repeats do not duplicate the audit; conflicting samples cannot overwrite history. No catalog readiness or scheduled ingestion is added. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+Validation: full2867 Vitest/295 files,36 Python, types/guards/build; final43 focused observer cases after full-string refinement (seven added cases), strict server types;143 SQL/14 native Auth-PostgREST. Fresh production read-only inventory73 registered; prior nine recording migrations now have external timestamp aliases. Only the new observations migration is absent among these ten. No production mutation/deployment. Earlier inventories below are historical.
+
 # Private storage sample probe — 2026-12-11
 
 Implementation `0f154f8`, PR50. PASS: complete verification2831 Vitest/294 files,36 Python, types/guards/build;17 new probe cases, strict server types. Synthetic storage/MP4 fixtures only; no SQL/native Auth/browser rerun or real media call.
