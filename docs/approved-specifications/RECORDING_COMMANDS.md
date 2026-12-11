@@ -1,3 +1,13 @@
+# Completed-output evidence — 2026-12-11
+
+Implementation `97254af`, [PR50](https://github.com/myazeed358-del/Y-hub/pull/50), based on main36fa1f5 after PR49 merged externally. PASS:2814 Vitest/293 files,36 Python, types/guards/build;51 focused provider cases (26 new), strict server types. Tool waiting was interrupted but the full saved log confirms completion.
+
+Decision46 remains partial. The provider adapter now offers read-only completedOutput(lecture, recordingJob, egressId). It queries the exact Egress ID/room and requires a single complete result, a matching original room-composite request, one explicitly MP4 output at the reserved UUID.mp4 key, the private lecture-recordings bucket and configured storage endpoint, and one file result with that exact filename. Non-complete status, duplicate/missing evidence, alternate prefixes, scope/storage/type conflicts and unsafe numeric values fail closed. Result location URLs are never trusted for identity or fetched.
+
+Reported size and duration must be canonical positive int64 values; strings preserve precision, numeric inputs are accepted only when safe integers. Returned evidence contains only ID, room, complete state, object key, byte-size decimal and the provider's duration decimal. No duration-unit conversion, URL, credentials or storage location is exposed. FileInfo/EncodedFileType fields were checked against installed @livekit/protocol1.52.1; actual hosted compatibility remains unverified.
+
+This is provider-reported evidence, not a storage existence/content/immutability or playable-video check. It is deliberately not wired to finish_lecture_recording or the catalog. Trusted storage verification, authoritative semester end, evidence persistence/ingest coordination and catalog finalization remain necessary before marking ready. No HTTP ingestion endpoint, production call, migration, cron or deployment was added. Last earlier2026-12-10 inventory64 registered/nine local recording migrations absent remains historical, not recertified. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # One-shot closure stop — 2026-12-10
 
 Implementation `d5c1b70`. PASS: complete verification2788 Vitest/293 files,36 Python, types/guards/build; strict server types;136 SQL (5 new),13 native Auth/PostgREST (1 new),4 new lifecycle cases. No browser rerun or real provider/media call.
