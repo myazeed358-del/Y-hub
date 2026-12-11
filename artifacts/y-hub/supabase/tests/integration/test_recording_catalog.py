@@ -3,6 +3,24 @@ import datetime,unittest,uuid
 import test_lecture_authority as fixtures
 
 class RecordingCatalogHTTP(unittest.TestCase):
+ def test_output_observations_service_only_scoped_idempotent_and_not_ready(self):
+  c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  self.assertIsNone(self.ok('service','recording_output_snapshot',{'p_id':j['id']}))
+  t=self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'});provider='EG_'+uuid.uuid4().hex
+  done=self.ok('service','complete_recording_command',{'p_id':j['id'],'p_token':t['token'],'p_provider_id':provider,'p_provider_state':'complete'})
+  s=self.ok('service','recording_output_snapshot',{'p_id':j['id']});self.assertEqual(s['provider_id'],provider)
+  args={'p_id':j['id'],'p_revision':done['revision'],'p_provider_id':provider,'p_object_key':j['id']+'.mp4','p_bytes':'9007199254740993','p_duration_ns':'9223372036854775807','p_etag':'"v1"','p_prefix_sha256':'a'*64}
+  for who in [None,*self.users]:
+   self.assertIn(self.request(who,'recording_output_snapshot',{'p_id':j['id']})[0],(401,403))
+   self.assertIn(self.request(who,'record_recording_output_observation',args)[0],(401,403))
+  for change in [{'p_revision':done['revision']-1},{'p_provider_id':'EG_foreign'},{'p_object_key':str(uuid.uuid4())+'.mp4'}]:
+   self.assertEqual(self.request('service','record_recording_output_observation',{**args,**change})[0],409)
+  receipt=self.ok('service','record_recording_output_observation',args);self.assertEqual(receipt,{'id':j['id'],'revision':done['revision'],'observed':True})
+  self.assertEqual(self.ok('service','record_recording_output_observation',args),receipt)
+  self.assertEqual(self.request('service','record_recording_output_observation',{**args,'p_etag':'"v2"'})[0],409)
+  self.assertEqual(self.ok('old','latest_recording_job',{'p_lecture':l}),done)
+  self.assertEqual(self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'],[])
+
  @classmethod
  def setUpClass(cls):
   # Reuse the isolated stack/account fixture, not the other class's test methods.
