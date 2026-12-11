@@ -1,3 +1,13 @@
+# Private storage sample probe — 2026-12-11
+
+Implementation `0f154f8`, PR50. PASS: complete verification2831 Vitest/294 files,36 Python, types/guards/build;17 new probe cases, strict server types. Synthetic storage/MP4 fixtures only; no SQL/native Auth/browser rerun or real media call.
+
+Decision46 remains partial. New injected createRecordingStorageProbe accepts completed provider evidence and reads only the configured Supabase private lecture-recordings bucket and UUID.mp4 object. It validates configuration, IDs and bounded int64 metadata, checks private bucket before and after, matches HEAD Content-Length to provider byte size, requires video/mp4/identity encoding and a strong quoted ETag, then requests only the first min(size,4096) bytes with Range and If-Match. Ignored ranges, wrong totals/lengths, weak or changed validators, oversized streams, MIME/encoding conflicts and public buckets fail closed. Redirects are refused; a15-second abort signal and caller cancellation cover storage requests.
+
+The sample must begin with a bounded ftyp box and a supported ISO/MP4 compatible brand. A second HEAD must preserve byte count/ETag. Returned evidence is only objectKey, bytes, ETag and SHA-256 of the sampled prefix. The hash is NOT a whole-file checksum. Strong ETag equality is an observed transport validator, not a proof of cryptographic content identity or permanent immutability; later service-side overwrites/publicity changes remain possible. No moov/mdat completeness, codec, duration, full-file decoding or playback validation is claimed. Valid files using unsupported initial box layouts may fail conservatively.
+
+This module is not wired to a readiness/catalog RPC. The provider evidence must still come from trusted completedOutput; the probe does not independently query provider state. Actual hosted Storage/ETag/conditional-range behavior needs verification. Tests use synthetic MP4 prefixes and injected HTTP; no live object was fetched. Evidence persistence, immutable media binding/full verification, authoritative semester end, ingestion/catalog finalization and real media remain outstanding. No schema, production SQL/deployment or cron changes. Last inventory2026-12-10 remains64 registered/nine local migrations absent, not recertified. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # Completed-output evidence — 2026-12-11
 
 Implementation `97254af`, [PR50](https://github.com/myazeed358-del/Y-hub/pull/50), based on main36fa1f5 after PR49 merged externally. PASS:2814 Vitest/293 files,36 Python, types/guards/build;51 focused provider cases (26 new), strict server types. Tool waiting was interrupted but the full saved log confirms completion.
