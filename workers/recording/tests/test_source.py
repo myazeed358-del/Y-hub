@@ -20,6 +20,7 @@ import test_verify as fixtures
 RPC = '/rest/v1/rpc/recording_output_evidence'
 BUCKET = '/storage/v1/bucket/lecture-recordings'
 OBJECT = '/storage/v1/object/lecture-recordings/' + fixtures.JOB + '.mp4'
+VERIFY_RPC = '/rest/v1/rpc/record_recording_media_verification'
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -46,7 +47,25 @@ class Handler(BaseHTTPRequestHandler):
         headers = {'Content-Type': 'application/json'}
         if mode == 'slow_all':
             time.sleep(0.65)
-        if self.path == RPC:
+        if self.path == VERIFY_RPC:
+            payload = json.loads(body)
+            previous = server.receipts.get(payload['p_id'])
+            if mode == 'receipt_stale' or payload['p_evidence'] != server.evidence or (previous and previous != payload):
+                status = 409
+            elif mode == 'receipt_error':
+                status = 503
+            else:
+                server.receipts[payload['p_id']] = payload
+            result = {'id': payload['p_id'], 'revision': payload['p_revision'],
+                      'profile': payload['p_profile'], 'sha256': payload['p_sha256']}
+            if mode == 'receipt_wrong':
+                result['sha256'] = '0' * 64
+            if mode == 'receipt_drop':
+                self.close_connection = True
+                self.connection.close()
+                return
+            data = json.dumps(result).encode()
+        elif self.path == RPC:
             record = dict(server.evidence)
             if mode == 'missing':
                 record = None
@@ -153,6 +172,7 @@ class RecordingSource(unittest.TestCase):
     def setUp(self):
         self.server.mode = 'ok'
         self.server.calls = []
+        self.server.receipts = {}
         self.server.body_started = threading.Event()
         self.server.media = (self.root / 'av.mp4').read_bytes()
         self.server.evidence = asdict(fixtures.evidence(self.root / 'av.mp4'))
