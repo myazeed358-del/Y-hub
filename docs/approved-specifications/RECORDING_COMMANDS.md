@@ -1,3 +1,7 @@
+# Full local media decoding — 2026-12-13
+
+Implementation `0f0a21f`, PR50. [Media verification and limits](RECORDING_MEDIA_VERIFICATION.md): standalone worker library validates a private local MP4 snapshot, decodes supported H.264/AAC completely, checks frame count/duration and computes/checks whole-file SHA-256.22 actual generated-media/process tests passed; full2874 Vitest/295 files,36 Python, types/guards/build passed. No actual provider/Storage/browser recording, schema change, deployment or readiness transition. Fresh ledger remains73 with the observation migration unregistered. Decision46 stays partial; next is conditional download, immutable stored binding/full-digest receipt, authoritative semester and catalog finalization. Earlier checkpoints below are historical.
+
 # Output observation persistence — 2026-12-11
 
 Implementation `8e633fa`, PR50. [Evidence, tests and migration alias comparison](RECORDING_OUTPUT_OBSERVATIONS.md). The observer now binds provider/storage evidence to a finished/complete job and stores it through service-only, revision-fenced, idempotent and audited RPCs. Identical repeats do not duplicate the audit; conflicting samples cannot overwrite history. No catalog readiness or scheduled ingestion is added. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.

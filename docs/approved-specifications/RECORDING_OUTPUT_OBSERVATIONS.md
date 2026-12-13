@@ -1,3 +1,5 @@
+Follow-up2026-12-13: [the local media verifier](RECORDING_MEDIA_VERIFICATION.md) now fully decodes supported private snapshots and computes their whole-file digest. Persisted observations below still contain only sample evidence; no schema or ready-state change was added. Their2026-12-11 validation remains historical.
+
 # Recording output observations — 2026-12-11
 
 Decision46 remains partial. This increment persists scoped provider/storage sample evidence, without creating a catalog entry or certifying playable media. It follows the provider and private storage probes in [RECORDING_COMMANDS](RECORDING_COMMANDS.md). PR: [50](https://github.com/myazeed358-del/Y-hub/pull/50); base main `36fa1f5fea3bc87ff6b5dd782e6d4844d46b0d26`; previous verified remote `33bfbefa9a6b92c1726d0278632f74b4ba74a5fb`.

@@ -25,6 +25,8 @@ Keep course and UI features self-contained, keep mathematical engines independen
 
 **Versioned AST protocol** (`python_math_service/app/main.py`) takes `protocol_version`, `expression_ast`, `limits`, and returns `success` and `result_ast`. Its TS client is `PythonMathAdapter` (`services/math/python/adapter.ts`). These two protocols share an example default URL but **must not be mistaken for one another in deployment**.
 
+**Recording media worker** (`workers/recording`) is a standalone Linux verification library using FFmpeg/FFprobe and local private snapshots. It must not be imported by either math API, browser code or Supabase Edge Functions. It has no public endpoint or deployed ingestion runner. Its dedicated generated-media tests are `scripts/test-recording-media.sh`; run them in addition to the main regression suite for changes to this worker. Future Storage/DB orchestration belongs to a trusted media worker with separate resource isolation.
+
 ## Correctness policy
 
 - No mathematical result is considered solved if its domain-result fields are absent or malformed.
