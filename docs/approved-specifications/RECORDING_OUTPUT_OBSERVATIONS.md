@@ -1,3 +1,5 @@
+Follow-up2026-12-13: [service-only evidence reader and source transfer](RECORDING_SOURCE_TRANSFER.md) add read access scoped to the current completed job. Reader migration20261213094407 depends on the unregistered observation migration below; neither was applied to production. The observation writer remains unchanged.
+
 Follow-up2026-12-13: [the local media verifier](RECORDING_MEDIA_VERIFICATION.md) now fully decodes supported private snapshots and computes their whole-file digest. Persisted observations below still contain only sample evidence; no schema or ready-state change was added. Their2026-12-11 validation remains historical.
 
 # Recording output observations — 2026-12-11

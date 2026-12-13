@@ -1,3 +1,5 @@
+Follow-up2026-12-13: [conditional source transfer](RECORDING_SOURCE_TRANSFER.md) now reads persisted evidence and supplies a checked private source to this verifier. Local HTTPS-to-decoder integration is tested. Immutable storage binding, final verification persistence and catalog readiness remain outstanding; the original verifier validation below is historical.
+
 # Local recording media verification — 2026-12-13
 
 Decision46 remains partial. This increment extends the previous prefix observation with full decoding of an actual local MP4. It is a standalone library under `workers/recording`, outside the app's math APIs, web bundle and Edge Functions. It is not deployed or connected to Storage, a queue or catalog finalization.

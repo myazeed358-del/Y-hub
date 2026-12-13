@@ -1,3 +1,15 @@
+# Conditional source transfer checkpoint — 2026-12-13
+
+Implementation `aee6321` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `ef03bb410385d2fd748a07fb92113335ddcb6ab4`; main36fa1f5 unchanged. Read [RECORDING_SOURCE_TRANSFER](../approved-specifications/RECORDING_SOURCE_TRANSFER.md). Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+New service-only STABLE recording_output_evidence RPC joins persisted observations to the current finished/complete job with matching revision/provider; returns precise decimal strings, no URL/content, null for stale/missing scope, no mutation. Opt-in source.py reads this evidence, checks private bucket and HEAD, streams a conditional If-Match download into a private source, verifies size/prefix, then rechecks HEAD/privacy/evidence. No supplied object URL, redirects, automatic retry or ready/catalog mutation. Actual local HTTPS source-to-decoder tests now exercise the contract, including a valid file larger than the read buffer.
+
+PASS:38 worker tests (16 new transfer/22 verifier),146 SQL (three new reader cases),14 native Auth/PostgREST (expanded reader contract), full2874 Vitest/295 files,36 Python, types/guards/build. No skips/disabled tests or actual hosted provider/Storage/media call; no browser rerun. TLS fixture proves local behavior only. Transfer uses normal TLS and credential-free error messages; networked transfer must remain separate from the network-disabled decoder at deployment. Cooperative deadlines/per-I/O timeouts do not replace a process watchdog for OS DNS stalls. ETag/size/prefix are observations, not immutable whole-file identity.
+
+Fresh read-only ledger73: nine prior recording aliases registered;20261211145734 observations and20261213094407 evidence reader unregistered. Do not replay aliases. No production SQL/migration/repair/deployment/cron; no historical hash recertification. Local PostgreSQL16 vs previously observed production17.11. New versioning alpha is not enabled or assumed available.
+
+NEXT: immutable stored binding/upload of the exact verified snapshot and persisted full-media verification receipt under fresh authority; authoritative semester dates, catalog finalization, scheduling/deployment and actual provider/Storage/browser verification. Previous PR50 headef03bb4 failed Vercel; inspect newest CI before merge. Account-wide Codex sessions unavailable. Historical checkpoints follow.
+
 # Full local media decode checkpoint — 2026-12-13
 
 Implementation `0f0a21f` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `21d5ffb9a11091c95c86cf333cd77a3079f3e749`; main36fa1f5 unchanged. Read [RECORDING_MEDIA_VERIFICATION](../approved-specifications/RECORDING_MEDIA_VERIFICATION.md). Preserved/completed the unfinished worker files from2026-12-11 after environment recovery. Decision46 remains partial; counts42 locally complete/29 partial/0 not started unchanged.
