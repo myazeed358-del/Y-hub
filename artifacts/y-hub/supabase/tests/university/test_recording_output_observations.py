@@ -14,6 +14,27 @@ def expression(j,**changes):
  return 'public.record_recording_output_observation('+','.join(k+'=>'+literal(v) for k,v in args.items())+')'
 def count(j):return int(value(f"SELECT count(*) FROM yhub_live_private.recording_output_observations WHERE job_id='{j['id']}'"))
 class RecordingOutputObservations(unittest.TestCase):
+ def test_evidence_reader_preserves_scope_precision_and_does_not_mutate(self):
+  c,l,u,j=completed();service(expression(j));before=latest(l)
+  events=value(f"SELECT count(*) FROM public.audit_events WHERE entity_id='{j['id']}'")
+  result=service(f"public.recording_output_evidence('{j['id']}',{j['revision']})")
+  self.assertEqual(result,dict(job_id=j['id'],revision=j['revision'],provider_id='EG_'+j['id'].replace('-',''),object_key=j['id']+'.mp4',bytes='9007199254740993',duration_ns='9223372036854775807',etag='"v1"',prefix_sha256='a'*64))
+  self.assertEqual(latest(l),before);self.assertEqual(value(f"SELECT count(*) FROM public.audit_events WHERE entity_id='{j['id']}'"),events)
+ def test_evidence_reader_rejects_missing_stale_or_changed_job_identity(self):
+  c,l,u,j=completed()
+  query=f"coalesce(public.recording_output_evidence('{j['id']}',{j['revision']}),'null'::jsonb)"
+  self.assertIsNone(service(query));service(expression(j))
+  for revision in [str(j['revision']-1),'NULL']:
+   self.assertIsNone(service(f"coalesce(public.recording_output_evidence('{j['id']}',{revision}),'null'::jsonb)"))
+  self.assertIsNone(service(f"coalesce(public.recording_output_evidence('{uuid.uuid4()}',{j['revision']}),'null'::jsonb)"))
+  for assignment in ["state='submitted'","provider_state='failed'","revision=revision+1",f"provider_id='EG_{uuid.uuid4().hex}'"]:
+   run(f"UPDATE yhub_live_private.recording_jobs SET {assignment} WHERE id='{j['id']}'")
+   self.assertIsNone(service(query))
+   run(f"UPDATE yhub_live_private.recording_jobs SET state='finished',provider_state='complete',revision={j['revision']},provider_id='EG_{j['id'].replace('-','')}' WHERE id='{j['id']}'")
+ def test_evidence_reader_is_service_only_for_all_browser_roles(self):
+  c,l,u,j=completed();service(expression(j));sql=f"SELECT public.recording_output_evidence('{j['id']}',{j['revision']})"
+  for actor in [u,I,A,S,O]:self.assertNotEqual(run(sql,actor,False).returncode,0)
+  self.assertNotEqual(run('SET LOCAL ROLE anon;'+sql,check=False).returncode,0)
  def test_persists_exact_values_once_without_mutating_job_or_catalog(self):
   c,l,u,j=completed();before=latest(l);s=snapshot(j);self.assertEqual(s['provider_id'],'EG_'+j['id'].replace('-',''))
   receipt=service(expression(j));self.assertEqual(receipt,dict(id=j['id'],revision=j['revision'],observed=True));self.assertEqual(service(expression(j)),receipt)

@@ -2,7 +2,7 @@
 # Dedicated Linux media worker tests; never contacts production or downloads media.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for binary in /usr/bin/ffmpeg /usr/bin/ffprobe; do
+for binary in /usr/bin/ffmpeg /usr/bin/ffprobe /usr/bin/openssl; do
   if [[ ! -x "$binary" ]]; then
     echo "ERROR: recording media tests require $binary; tests were not skipped" >&2
     exit 1
