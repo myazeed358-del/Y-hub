@@ -1,3 +1,17 @@
+# Local verification receipt checkpoint — 2026-12-13
+
+Implementation `79dfcc1` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `403e14200bce3b4d8e6b93bf37989ea528296104`; main36fa1f5 unchanged. Read [RECORDING_VERIFICATION_RECEIPTS](../approved-specifications/RECORDING_VERIFICATION_RECEIPTS.md). Decision46 stays partial;42 locally complete/29 partial/0 not started unchanged.
+
+New service-only receipt writer locks the job and output observation, compares exact current source evidence and stores the local decoder profile/full SHA-256/duration/frames/dimensions/audio with one atomic Owner-only audit. Identical submissions are idempotent; changed summaries or stale evidence conflict. Private forced-RLS table denies direct browser/service access. Reader only returns evidence matching current job/source, preserving bigint precision as strings. No job/catalog readiness mutation.
+
+Opt-in receipt.py consumes a trusted VerifiedRecording inside its live context, rehashes the regular snapshot and checks size/prefix/full digest/metadata and policy before posting. No automatic retry; lost/invalid acknowledgement may follow a committed write, and an explicit identical retry is idempotent. Database structure checks are not cryptographic decoder attestation. Production still needs a networked controller separated from the isolated network-disabled decoder and a process watchdog.
+
+PASS:49 worker tests (11 new),154 SQL (8 new),15 native Auth/PostgREST (1 new), full2874 Vitest/295 files,36 Python, types/guards/build. Initial SQL run found two null-parsing errors in the test helper; corrected and full SQL rerun passed. No skips/disabled tests or actual hosted provider/Storage/media call; no browser rerun. Local generated-media/TLS and native Auth tests do not prove immutable cloud storage or operational deployment.
+
+Fresh read-only ledger73: prior nine recording aliases registered;20261211145734 observations,20261213094407 evidence reader and20261213201542 receipts unregistered, in dependency order. Do not replay aliases. Advisor baseline/remediation links are in the report. No production mutation/migration/repair/deployment/upload/cron; no historical hash recertification. Local PostgreSQL16 vs previously observed production17.11.
+
+NEXT: upload/bind the exact verified snapshot to an immutable stored version/full digest under fresh authority; authoritative semester dates, catalog finalization, scheduling/deployment and real provider/Storage/browser verification. Previous published PR50 head403e142 failed Vercel; inspect newest published CI before merge. Account-wide Codex sessions unavailable. Historical checkpoints follow.
+
 # Conditional source transfer checkpoint — 2026-12-13
 
 Implementation `aee6321` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `ef03bb410385d2fd748a07fb92113335ddcb6ab4`; main36fa1f5 unchanged. Read [RECORDING_SOURCE_TRANSFER](../approved-specifications/RECORDING_SOURCE_TRANSFER.md). Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.

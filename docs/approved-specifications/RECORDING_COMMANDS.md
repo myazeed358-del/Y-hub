@@ -1,3 +1,9 @@
+# Local media verification receipts — 2026-12-13
+
+Implementation `79dfcc1`, PR50. [Receipt contract, validation and migration status](RECORDING_VERIFICATION_RECEIPTS.md). The trusted worker now rehashes the verified snapshot and persists its complete local media summary against exact current source evidence. Service-only locked writes are audited and idempotent; stale or conflicting evidence is rejected. No catalog-ready transition or immutable stored-object binding. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+Validation:49 worker,154 SQL,15 native Auth/PostgREST, full2874 Vitest/295 files,36 Python, types/guards/build. Fresh read-only ledger73; observations/evidence-reader/receipt migrations remain unregistered. No production writes or deployment. Earlier checkpoints below are historical.
+
 # Conditional source transfer — 2026-12-13
 
 Implementation `aee6321`, PR50. [Source transfer contract, validation and migration status](RECORDING_SOURCE_TRANSFER.md). A service-only reader now returns evidence scoped to the current completed job; the opt-in transfer stage checks private bucket/HEAD/If-Match, streams bounded bytes, verifies prefix and rechecks metadata/privacy/evidence before yielding a private source for the existing decoder.38 worker/146 SQL/14 native Auth tests passed, plus full2874 Vitest/295 files,36 Python, types/guards/build. No catalog readiness, upload or deployment. Fresh ledger73; observation and reader migrations unregistered. Decision46 remains partial; next is immutable stored binding/full verification receipt, authoritative semester and catalog finalization. Earlier checkpoints below are historical.
