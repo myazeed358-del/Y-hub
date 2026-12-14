@@ -1,3 +1,9 @@
+# Candidate upload and full readback — 2026-12-14
+
+Implementation `7159b92`, PR50. [Candidate upload contract and validation](RECORDING_STORED_CANDIDATES.md). Opt-in worker uploads the exact verified snapshot to a content-derived path without replacing an existing object, then conditionally reads all bytes and rechecks digest/privacy/current evidence/receipt. Lost outcomes require explicit read-only reconciliation; no automatic retry/delete. This is not immutable-version binding or catalog readiness. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+PASS:67 worker tests (18 new), full2874 Vitest/295 files,36 Python, types/guards/build. No SQL/native Auth/browser rerun; no hosted media request. Fresh ledger73, same three unregistered local migrations, no new migration or production mutation. Earlier checkpoints follow.
+
 # Local media verification receipts — 2026-12-13
 
 Implementation `79dfcc1`, PR50. [Receipt contract, validation and migration status](RECORDING_VERIFICATION_RECEIPTS.md). The trusted worker now rehashes the verified snapshot and persists its complete local media summary against exact current source evidence. Service-only locked writes are audited and idempotent; stale or conflicting evidence is rejected. No catalog-ready transition or immutable stored-object binding. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.

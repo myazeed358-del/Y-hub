@@ -1,3 +1,17 @@
+# Candidate upload and full readback checkpoint — 2026-12-14
+
+Implementation `7159b92` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `1e1d80c96b3ab0f55567cf46170c19456902313c`; main36fa1f5 unchanged. Read [RECORDING_STORED_CANDIDATES](../approved-specifications/RECORDING_STORED_CANDIDATES.md). Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+New stored.py explicitly opts into create-only upload of the exact verified snapshot to verified/{job}/{sha256}.mp4. It requires current source evidence and the complete persisted verification receipt, retains one rehashed regular-file descriptor, checks privacy and streams bounded chunks with Content-Length and x-upsert:false. Hash/metadata checks cover mutation before and during transmission. Acknowledgement must name the exact destination. Full conditional readback compares SHA-256 and rechecks ETag/size/privacy/current evidence/receipt. Shared snapshot and JSON helpers retain existing receipt/source behavior.
+
+No automatic overwrite/retry/delete or catalog/database binding mutation. Lost/invalid acknowledgements or readback failures can leave candidates; explicit inspect_stored_recording only reads and can reconcile without the local snapshot. StoredObservation is point-in-time content evidence, not an immutable-version certificate or authorization to publish. Content-derived names cannot prevent later privileged mutation/publicity changes. No versioning toggle, endpoint/scheduler integration or production upload occurred. Standard upload is bounded at5,000,000,000 bytes; resumable support and large-media operational testing remain.
+
+PASS:67 worker tests (18 new), full2874 Vitest/295 files,36 Python, types/guards/build. An aborted-request fixture initially leaked into the next test; bounded completion synchronization fixed it and all67 passed. No skipped/disabled tests. No SQL/native Auth/browser rerun for this no-schema/no-UI increment; prior154 SQL/15 native cases are historical. Generated MP4/local TLS proof is not hosted provider/Storage/deployment proof.
+
+Fresh read-only ledger73: previous nine recording aliases registered; observations20261211145734, evidence reader20261213094407 and receipts20261213201542 remain unregistered. No new migration; do not replay aliases. Fresh security-advisor categories/remediation links are in the report; no clean production claim. No production SQL/repair/migration/upload/bucket/versioning/deployment/cron changes or historical statement-hash recertification.
+
+NEXT: authoritative immutable-version binding and fresh publishing authority, semester dates, catalog finalization, resumable transfer/scheduling/deployment and actual provider/Storage/browser verification. Previous published PR50 head1e1d80c failed Vercel; inspect newest head before merging. Account-wide Codex sessions remain unavailable. Historical checkpoints follow.
+
 # Local verification receipt checkpoint — 2026-12-13
 
 Implementation `79dfcc1` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `403e14200bce3b4d8e6b93bf37989ea528296104`; main36fa1f5 unchanged. Read [RECORDING_VERIFICATION_RECEIPTS](../approved-specifications/RECORDING_VERIFICATION_RECEIPTS.md). Decision46 stays partial;42 locally complete/29 partial/0 not started unchanged.
