@@ -3,6 +3,33 @@ import datetime,unittest,uuid
 import test_lecture_authority as fixtures
 
 class RecordingCatalogHTTP(unittest.TestCase):
+ def test_fixed_version_binding_is_service_only_fenced_and_not_published(self):
+  c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  t=self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'})
+  provider='EG_'+uuid.uuid4().hex
+  done=self.ok('service','complete_recording_command',{'p_id':j['id'],'p_token':t['token'],'p_provider_id':provider,'p_provider_state':'complete'})
+  scope={'p_id':j['id'],'p_revision':done['revision']}
+  self.ok('service','record_recording_output_observation',{**scope,'p_provider_id':provider,'p_object_key':j['id']+'.mp4','p_bytes':'9007199254740993','p_duration_ns':'1000000000','p_etag':'"source"','p_prefix_sha256':'a'*64})
+  evidence=self.ok('service','recording_output_evidence',scope)
+  self.ok('service','record_recording_media_verification',{**scope,'p_evidence':evidence,'p_profile':'mp4-h264-aac-v1','p_sha256':'b'*64,'p_duration_ns':'1000000000','p_frames':'10','p_width':640,'p_height':480,'p_audio_codec':None})
+  verified=self.ok('service','recording_media_verification',scope)
+  args={**scope,'p_evidence':evidence,'p_verification':verified,'p_object_id':str(uuid.uuid4()),'p_version_id':str(uuid.uuid4()),'p_etag':'"version-v1"'}
+  self.assertIsNone(self.ok('service','recording_version_binding',scope))
+  for who in [None,*self.users]:
+   self.assertIn(self.request(who,'record_recording_version_binding',args)[0],(401,403))
+   self.assertIn(self.request(who,'recording_version_binding',scope)[0],(401,403))
+  for change in [{'p_revision':done['revision']-1},{'p_verification':{**verified,'sha256':'c'*64}}]:
+   self.assertEqual(self.request('service','record_recording_version_binding',{**args,**change})[0],409)
+  bound=self.ok('service','record_recording_version_binding',args)
+  self.assertEqual(bound['version_id'],args['p_version_id']);self.assertEqual(bound['bytes'],'9007199254740993')
+  self.assertEqual(bound['object_key'],'verified/'+j['id']+'/'+'b'*64+'.mp4')
+  self.assertEqual(self.ok('service','record_recording_version_binding',args),bound)
+  self.assertEqual(self.ok('service','recording_version_binding',scope),bound)
+  self.assertEqual(self.request('service','record_recording_version_binding',{**args,'p_version_id':str(uuid.uuid4())})[0],409)
+  self.assertIsNone(self.ok('service','recording_version_binding',{**scope,'p_revision':done['revision']-1}))
+  self.assertEqual(self.ok('old','latest_recording_job',{'p_lecture':l}),done)
+  self.assertEqual(self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'],[])
+
  def test_media_verification_receipt_is_service_only_scoped_and_not_ready(self):
   c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
   t=self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'});provider='EG_'+uuid.uuid4().hex

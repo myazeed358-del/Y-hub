@@ -44,6 +44,7 @@ def _current(client, recording, limits):
     if (not isinstance(receipt, dict) or receipt != expected
             or any(type(receipt.get(k)) is not int for k in ('revision', 'width', 'height'))):
         raise StoredError()
+    return receipt
 
 
 def _stream(snapshot, recording, client, before):
