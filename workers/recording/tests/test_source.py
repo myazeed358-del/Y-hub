@@ -155,7 +155,7 @@ class RecordingSource(unittest.TestCase):
                         '-addext', 'subjectAltName=IP:127.0.0.1'], check=True, capture_output=True, timeout=15)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(cert, key)
-        cls.server = QuietServer(('127.0.0.1', 0), Handler)
+        cls.server = QuietServer(('127.0.0.1', 0), getattr(cls, 'handler', Handler))
         cls.server.socket = context.wrap_socket(cls.server.socket, server_side=True)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()

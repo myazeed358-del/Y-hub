@@ -105,15 +105,18 @@ class _Client:
     def json(self, method, path, args=None):
         body = None if args is None else json.dumps(args).encode('ascii')
         with self.request(method, path, body, {'Content-Type': 'application/json'}) as response:
-            length, encoding = _header(response, 'Content-Length'), _header(response, 'Transfer-Encoding')
-            if ((_header(response, 'Content-Type') or '').split(';')[0] != 'application/json'
-                    or _header(response, 'Content-Encoding') not in (None, 'identity')
-                    or encoding not in (None, 'chunked') or (encoding is not None and length is not None)):
-                raise SourceError()
-            raw = b''.join(self.chunks(response, 16384))
-            if length is not None and length != str(len(raw)):
-                raise SourceError()
-            return json.loads(raw, object_pairs_hook=_unique_object)
+            return self.response_json(response)
+
+    def response_json(self, response):
+        length, encoding = _header(response, 'Content-Length'), _header(response, 'Transfer-Encoding')
+        if ((_header(response, 'Content-Type') or '').split(';')[0] != 'application/json'
+                or _header(response, 'Content-Encoding') not in (None, 'identity')
+                or encoding not in (None, 'chunked') or (encoding is not None and length is not None)):
+            raise SourceError()
+        raw = b''.join(self.chunks(response, 16384))
+        if length is not None and length != str(len(raw)):
+            raise SourceError()
+        return json.loads(raw, object_pairs_hook=_unique_object)
 
     def evidence(self, job_id, revision, limits):
         raw = self.json('POST', '/rest/v1/rpc/recording_output_evidence',
