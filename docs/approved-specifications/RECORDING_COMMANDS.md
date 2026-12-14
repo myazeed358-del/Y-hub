@@ -1,3 +1,9 @@
+# Fixed-version recording binding — 2026-12-14
+
+Implementation `c3ac707`, PR50. [Version binding contract, tests and production comparison](RECORDING_VERSION_BINDINGS.md). The opt-in worker pins version-aware info and full conditional reads to one versionId and persists the identity with current source/decoder evidence, service-only locking and atomic audit. No fallback to current, overwrite, publication transition or versioning toggle. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+PASS:78 worker,162 SQL,16 native Auth/PostgREST, full2874 Vitest/295 files,36 Python, types/guards/build. Production read-only check: private bucket, versioning DISABLED, ledger73; four unregistered local dependencies. No production changes. Earlier checkpoints follow.
+
 # Candidate upload and full readback — 2026-12-14
 
 Implementation `7159b92`, PR50. [Candidate upload contract and validation](RECORDING_STORED_CANDIDATES.md). Opt-in worker uploads the exact verified snapshot to a content-derived path without replacing an existing object, then conditionally reads all bytes and rechecks digest/privacy/current evidence/receipt. Lost outcomes require explicit read-only reconciliation; no automatic retry/delete. This is not immutable-version binding or catalog readiness. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
