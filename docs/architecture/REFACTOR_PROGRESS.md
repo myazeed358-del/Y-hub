@@ -1,3 +1,17 @@
+# Version-bound range delivery checkpoint — 2026-12-15
+
+Implementation `3ea99a9` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `4858d509fb45c1530fcdfa9ecf19de02f7e91333`; main36fa1f5 unchanged. Read [RECORDING_VERSION_DELIVERY](../approved-specifications/RECORDING_VERSION_DELIVERY.md). Decisions49/64/65 advance but remain partial;46 also partial. Totals42 locally complete/29 partial/0 not started unchanged.
+
+Migration20261215142101 adds a STABLE service-only delivery resolver. Catalog UUID must equal the server job UUID and lecture must match; current role/enrollment/view/download/expiry/trash and current binding/source/verification are checked. Returns binding plus catalog revision, no writes or readiness changes. Browser roles cannot query targets or choose delivery users. Legacy/unbound/foreign-scope recordings do not resolve.
+
+recording-access v2 tickets include an opaque canonical binding/catalog-revision fingerprint without object/version/path details. Every range resolves fresh authority and matching fingerprint, validates size, private versioning-enabled bucket and pinned info, then reads only the persisted versionId with If-Match. Exact206/total/ETag/MIME/length and bounded bytes are checked. Pinned info/privacy/versioning/current authorization/fingerprint/expiry are checked again before return. Missing versions never fall back; signed v1 tickets require renewal. Default-disabled flag and10-second abort-aware transport remain. Already transferred bytes and races after final checks cannot be revoked atomically.
+
+PASS:65 focused gateway cases (41 added), strict handler/test TypeScript,168 SQL (6 added),16 native Auth/PostgREST with expanded resolver coverage, full2915 Vitest/295 files,36 Python, types/guards/build. No skipped/disabled tests. No worker/browser rerun; prior78 worker tests are historical. HTTP Storage fixtures and native local auth/database checks are not hosted playback proof.
+
+Fresh read-only production: bucket private, versioning DISABLED, ledger73; prior nine aliases registered. Five unregistered local dependencies:20261211145734 observations,20261213094407 evidence reader,20261213201542 media receipts,20261214194144 binding,20261215142101 delivery. Do not replay aliases. Advisor categories/remediation links are in the report. No production SQL/repair/migration/upload/bucket/versioning/deployment/cron changes. Local PostgreSQL16 vs previously observed production17.11; no historical statement-hash recertification.
+
+NEXT: fresh publication authority, authoritative semester dates and trusted catalog finalization, browser player/download assembly and renewal, retention/lifecycle planning, resumable transfer and operational provider/Storage/browser/deployment verification. Binding is not WORM retention. Previous published PR50 head4858d50 failed Vercel; inspect newest CI before merging. Account-wide Codex sessions unavailable. Historical checkpoints follow.
+
 # Fixed-version binding checkpoint — 2026-12-14
 
 Implementation `c3ac707` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `3da52b9ca6ea990d75e56737e951fe83f155bf2f`; main36fa1f5 unchanged. Read [RECORDING_VERSION_BINDINGS](../approved-specifications/RECORDING_VERSION_BINDINGS.md). Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.

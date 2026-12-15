@@ -38,7 +38,7 @@ There is no automatic retry. A timeout, lost response or invalid acknowledgement
 
 The networked controller must remain separate from the isolated decoder at deployment. The context-manager/HTTPS composition in tests demonstrates the data contract, not that production process isolation or orchestration exists. The same process watchdog and trusted transport requirements as source transfer apply.
 
-Remaining integration: deliver the persisted fixed version under fresh authority, obtain authoritative semester dates, and atomically finalize authorized catalog access. The version-binding stage below provides the local binding contract; production enablement and provider verification remain outstanding. No scheduling or production rollout is added here. The source ETag remains a historical observation, not permanent Storage immutability or cryptographic whole-file identity.
+Remaining integration: obtain authoritative semester dates and fresh publishing authority, atomically finalize catalog access, and connect the browser player/download assembly. The gateway now resolves and serves the persisted version with current access checks; see docs/approved-specifications/RECORDING_VERSION_DELIVERY.md. The version-binding stage below provides the local binding contract; production enablement and provider verification remain outstanding. No scheduling or production rollout is added here. The source ETag remains a historical observation, not permanent Storage immutability or cryptographic whole-file identity.
 
 
 ## Create-only candidate upload and readback

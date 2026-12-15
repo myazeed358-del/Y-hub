@@ -1,3 +1,9 @@
+# Version-bound range delivery — 2026-12-15
+
+Implementation `3ea99a9`, PR50. [Current delivery contract, tests and production state](RECORDING_VERSION_DELIVERY.md). The gateway now resolves current user authority with the exact stored version and catalog revision, binds v2 tickets to that scope and conditionally reads only versionId. It rechecks scope/privacy/metadata before returning buffered bytes; no legacy/current-object fallback or readiness change.49/64/65 remain partial, as does46;42 locally complete/29 partial/0 not started unchanged.
+
+PASS:65 focused gateway, strict server types,168 SQL,16 native Auth/PostgREST with expanded coverage, full2915 Vitest/295 files,36 Python, types/guards/build. No hosted media call or browser/worker rerun. Fresh production: private bucket, versioning DISABLED, ledger73/five pending local dependencies. No production changes. Earlier checkpoints below are historical.
+
 # Fixed-version recording binding — 2026-12-14
 
 Implementation `c3ac707`, PR50. [Version binding contract, tests and production comparison](RECORDING_VERSION_BINDINGS.md). The opt-in worker pins version-aware info and full conditional reads to one versionId and persists the identity with current source/decoder evidence, service-only locking and atomic audit. No fallback to current, overwrite, publication transition or versioning toggle. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
