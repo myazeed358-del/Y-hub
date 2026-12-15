@@ -18,6 +18,7 @@ class RecordingCatalogHTTP(unittest.TestCase):
   for who in [None,*self.users]:
    self.assertIn(self.request(who,'record_recording_version_binding',args)[0],(401,403))
    self.assertIn(self.request(who,'recording_version_binding',scope)[0],(401,403))
+   self.assertIn(self.request(who,'lecture_recording_delivery',{'p_recording':j['id'],'p_user':self.users['old'][0],'p_download':False})[0],(401,403))
   for change in [{'p_revision':done['revision']-1},{'p_verification':{**verified,'sha256':'c'*64}}]:
    self.assertEqual(self.request('service','record_recording_version_binding',{**args,**change})[0],409)
   bound=self.ok('service','record_recording_version_binding',args)
@@ -29,6 +30,20 @@ class RecordingCatalogHTTP(unittest.TestCase):
   self.assertIsNone(self.ok('service','recording_version_binding',{**scope,'p_revision':done['revision']-1}))
   self.assertEqual(self.ok('old','latest_recording_job',{'p_lecture':l}),done)
   self.assertEqual(self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'],[])
+  target={'p_recording':j['id'],'p_user':self.users['old'][0],'p_download':False}
+  self.assertIsNone(self.ok('service','lecture_recording_delivery',target))
+  end=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=90)).isoformat()
+  self.ok('service','register_lecture_recording',{'p_id':j['id'],'p_lecture':l,'p_semester_end':end})
+  self.ok('service','finish_lecture_recording',{'p_id':j['id'],'p_state':'ready','p_revision':0})
+  self.assertEqual(self.ok('service','lecture_recording_delivery',target),{**bound,'catalog_revision':1})
+  student={**target,'p_user':self.users['student'][0]}
+  self.assertIsNone(self.ok('service','lecture_recording_delivery',student))
+  self.ok('old','set_lecture_recording_policy',{'p_id':j['id'],'p_view':True,'p_download':False,'p_revision':1})
+  self.assertEqual(self.ok('service','lecture_recording_delivery',student)['catalog_revision'],2)
+  self.assertIsNone(self.ok('service','lecture_recording_delivery',{**student,'p_download':True}))
+  self.stack.sql(f"UPDATE public.course_enrollments SET status='dropped' WHERE course_id='{c}' AND student_id='{self.users['student'][0]}'")
+  self.assertIsNone(self.ok('service','lecture_recording_delivery',student))
+
 
  def test_media_verification_receipt_is_service_only_scoped_and_not_ready(self):
   c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})

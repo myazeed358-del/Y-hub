@@ -1,6 +1,7 @@
 /** Private MP4 range gateway. No storage URL or service credential leaves this boundary. */
 export type RecordingEnvironment={enabled:boolean;supabaseUrl:string;anonKey:string;serviceKey:string;ticketSecret:string;bucket:string;origins:string[]};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const isUuid=(value:unknown):value is string=>typeof value==='string'&&value.length===36&&uuid.test(value);
 const encoder=new TextEncoder(),MAX_RANGE=1024*1024,TTL=30;
 class Failure extends Error{constructor(readonly status:number,readonly code:string){super(code);}}
 const encode=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
@@ -12,7 +13,22 @@ async function bounded(body:ReadableStream<Uint8Array>|null,limit:number){
  catch(error){await reader.cancel().catch(()=>{});throw error;}finally{reader.releaseLock();}
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}return bytes;
 }
-type Ticket={v:1;user:string;recording:string;download:boolean;issued:number;expires:number};
+type Binding={id:string;revision:number;catalog_revision:number;bucket:string;object_key:string;bytes:string;sha256:string;object_id:string;version_id:string;etag:string};
+const bindingKeys=['id','revision','catalog_revision','bucket','object_key','bytes','sha256','object_id','version_id','etag'] as const;
+function validateBinding(raw:unknown,id:string,bucket:string):Binding{
+ if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Failure(503,'invalid_binding');
+ const b=raw as Binding;
+ if(Object.keys(b).sort().join()!==[...bindingKeys].sort().join()||b.id!==id||b.bucket!==bucket
+ ||typeof b.sha256!=='string'||b.sha256.length!==64||!/^[0-9a-f]{64}$/.test(b.sha256)
+ ||b.object_key!==`verified/${id}/${b.sha256}.mp4`
+ ||typeof b.bytes!=='string'||!/^[1-9][0-9]{0,15}$/.test(b.bytes)||!Number.isSafeInteger(Number(b.bytes))||String(Number(b.bytes))!==b.bytes
+ ||!isUuid(b.object_id)||!isUuid(b.version_id)
+ ||typeof b.etag!=='string'||!b.etag.endsWith('"')||!/^"[\x21\x23-\x7e]{1,512}"$/.test(b.etag)
+ ||![b.revision,b.catalog_revision].every(v=>Number.isInteger(v)&&v>=0&&v<=2147483647))throw new Failure(503,'invalid_binding');
+ return b;
+}
+const fingerprint=async(b:Binding)=>encode(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(JSON.stringify(bindingKeys.map(k=>b[k]))))));
+type Ticket={v:2;user:string;recording:string;download:boolean;binding:string;issued:number;expires:number};
 export function createRecordingHandler(env:RecordingEnvironment,fetcher:typeof fetch=fetch,now:()=>number=Date.now){
  const seconds=()=>Math.floor(now()/1000);
  const key=()=>crypto.subtle.importKey('raw',encoder.encode(env.ticketSecret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
@@ -22,7 +38,7 @@ export function createRecordingHandler(env:RecordingEnvironment,fetcher:typeof f
    if(raw.length>1024||!/^[-_a-zA-Z0-9]+\.[-_a-zA-Z0-9]+$/.test(raw))throw 0;
    const [payload,signature]=raw.split('.');if(!await crypto.subtle.verify('HMAC',await key(),decode(signature),encoder.encode(payload)))throw 0;
    const t=JSON.parse(new TextDecoder().decode(decode(payload))) as Ticket;
-   if(t.v!==1||t.user!==user||!uuid.test(t.recording)||typeof t.download!=='boolean'||!Number.isSafeInteger(t.issued)||!Number.isSafeInteger(t.expires)||t.expires-t.issued!==TTL||t.issued>seconds()||t.expires<=seconds())throw 0;
+   if(t.v!==2||t.user!==user||!isUuid(t.recording)||typeof t.download!=='boolean'||typeof t.binding!=='string'||!/^[-_a-zA-Z0-9]{43}$/.test(t.binding)||!Number.isSafeInteger(t.issued)||!Number.isSafeInteger(t.expires)||t.expires-t.issued!==TTL||t.issued>seconds()||t.expires<=seconds())throw 0;
    return t;
   }catch{throw new Failure(401,'invalid_ticket');}
  }
@@ -41,32 +57,46 @@ export function createRecordingHandler(env:RecordingEnvironment,fetcher:typeof f
    async function json(path:string,init:RequestInit){const response=await remote(path,init);return JSON.parse(new TextDecoder().decode(await bounded(response.body,65536)));}
    const bearer=req.headers.get('authorization');if(!bearer||bearer.length>8192||!/^Bearer \S+$/.test(bearer))throw new Failure(401,'authentication_required');
    const user=await json('/auth/v1/user',{headers:{apikey:env.anonKey,Authorization:bearer}});
-   if(typeof user?.id!=='string'||!uuid.test(user.id))throw new Failure(401,'invalid_identity');
+   if(!isUuid(user?.id))throw new Failure(401,'invalid_identity');
    const serviceHeaders={apikey:env.serviceKey,Authorization:'Bearer '+env.serviceKey};
-   async function authorize(recording:string,download:boolean){
-    const allowed=await json('/rest/v1/rpc/lecture_recording_allowed',{method:'POST',headers:{...serviceHeaders,'Content-Type':'application/json'},body:JSON.stringify({p_recording:recording,p_user:user.id,p_download:download})});
-    if(allowed!==true)throw new Failure(403,'recording_denied');
+   async function resolve(recording:string,download:boolean){
+    const binding=await json('/rest/v1/rpc/lecture_recording_delivery',{method:'POST',headers:{...serviceHeaders,'Content-Type':'application/json'},body:JSON.stringify({p_recording:recording,p_user:user.id,p_download:download})});
+    if(binding===null)throw new Failure(403,'recording_denied');
+    return validateBinding(binding,recording,env.bucket);
+   }
+   async function privateVersionedBucket(){
+    const bucket=await json('/storage/v1/bucket/'+env.bucket,{headers:serviceHeaders});
+    if(bucket?.id!==env.bucket||bucket.public!==false||bucket.versioning_status!=='ENABLED')throw new Failure(503,'versioned_private_bucket_required');
+   }
+   async function versionInfo(binding:Binding){
+    const info=await json(`/storage/v1/object/info/${env.bucket}/${binding.object_key}?versionId=${binding.version_id}`,{headers:serviceHeaders});
+    if(info?.id!==binding.object_id||info.version!==binding.version_id||info.name!==binding.object_key
+    ||info.bucket_id!==env.bucket||info.is_versioned!==true||info.is_delete_marker!==false
+    ||info.size!==Number(binding.bytes)||info.content_type!=='video/mp4')throw new Failure(503,'invalid_version_info');
    }
    if(req.method==='POST'){
     let body;try{body=JSON.parse(new TextDecoder().decode(await bounded(req.body,2048)));}catch(error){if(error instanceof Failure)throw error;throw new Failure(400,'invalid_request');}
-    if(!body||typeof body.recording!=='string'||!uuid.test(body.recording)||typeof body.download!=='boolean')throw new Failure(400,'invalid_request');
-    await authorize(body.recording,body.download);const issued=seconds();
-    return reply(200,{ticket:await sign({v:1,user:user.id,recording:body.recording,download:body.download,issued,expires:issued+TTL}),expires_at:new Date((issued+TTL)*1000).toISOString(),max_range_bytes:MAX_RANGE});
+    if(!body||!isUuid(body.recording)||typeof body.download!=='boolean')throw new Failure(400,'invalid_request');
+    const binding=await resolve(body.recording,body.download);const issued=seconds();
+    return reply(200,{ticket:await sign({v:2,user:user.id,recording:body.recording,download:body.download,binding:await fingerprint(binding),issued,expires:issued+TTL}),expires_at:new Date((issued+TTL)*1000).toISOString(),max_range_bytes:MAX_RANGE});
    }
    const ticket=await verify(new URL(req.url).searchParams.get('ticket')??'',user.id);
    const match=/^bytes=(\d+)-(\d+)$/.exec(req.headers.get('range')??'');
    const start=Number(match?.[1]),end=Number(match?.[2]);
    if(!match||!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<0||end<start||end-start+1>MAX_RANGE)throw new Failure(416,'bounded_range_required');
-   await authorize(ticket.recording,ticket.download);
-   const bucket=await json('/storage/v1/bucket/'+env.bucket,{headers:serviceHeaders});
-   if(bucket?.id!==env.bucket||bucket.public!==false)throw new Failure(503,'private_bucket_required');
-   const source=await remote('/storage/v1/object/'+env.bucket+'/'+ticket.recording+'.mp4',{headers:{...serviceHeaders,Range:`bytes=${start}-${end}`,'Accept-Encoding':'identity'}});
+   const binding=await resolve(ticket.recording,ticket.download);
+   if(await fingerprint(binding)!==ticket.binding)throw new Failure(409,'recording_changed');
+   if(start>=Number(binding.bytes))throw new Failure(416,'bounded_range_required');
+   await privateVersionedBucket();await versionInfo(binding);
+   const source=await remote(`/storage/v1/object/${env.bucket}/${binding.object_key}?versionId=${binding.version_id}`,{headers:{...serviceHeaders,Range:`bytes=${start}-${end}`,'If-Match':binding.etag,'Accept-Encoding':'identity'}});
    const range=/^bytes (\d+)-(\d+)\/(\d+)$/.exec(source.headers.get('content-range')??'');
    const first=Number(range?.[1]),last=Number(range?.[2]),total=Number(range?.[3]);
-   if(source.status!==206||!range||![first,last,total].every(Number.isSafeInteger)||total<=start||first!==start||last!==Math.min(end,total-1)||source.headers.get('content-type')?.split(';')[0]!=='video/mp4'||(source.headers.get('content-encoding')&&source.headers.get('content-encoding')!=='identity')){await source.body?.cancel();throw new Failure(503,'invalid_media_response');}
+   if(source.status!==206||!range||![first,last,total].every(Number.isSafeInteger)||total!==Number(binding.bytes)||total<=start||first!==start||last!==Math.min(end,total-1)||source.headers.get('etag')!==binding.etag||source.headers.get('content-length')!==String(last-first+1)||source.headers.get('content-type')?.split(';')[0]!=='video/mp4'||(source.headers.get('content-encoding')&&source.headers.get('content-encoding')!=='identity')){await source.body?.cancel();throw new Failure(503,'invalid_media_response');}
    const bytes=await bounded(source.body,MAX_RANGE);if(bytes.length!==last-first+1)throw new Failure(503,'invalid_media_length');
    // Gate again after reading so a withdrawal/deletion during I/O cannot publish bytes.
-   await authorize(ticket.recording,ticket.download);if(ticket.expires<=seconds())throw new Failure(401,'ticket_expired');
+   await versionInfo(binding);await privateVersionedBucket();
+   if(await fingerprint(await resolve(ticket.recording,ticket.download))!==ticket.binding)throw new Failure(409,'recording_changed');
+   if(ticket.expires<=seconds())throw new Failure(401,'ticket_expired');
    return new Response(bytes,{status:206,headers:{...headers,'Content-Type':'video/mp4','Content-Length':String(bytes.length),'Content-Range':`bytes ${first}-${last}/${total}`,'Accept-Ranges':'bytes','Content-Disposition':`${ticket.download?'attachment':'inline'}; filename="recording.mp4"`}});
   }catch(error){return reply(error instanceof Failure?error.status:503,{error:error instanceof Failure?error.code:'delivery_unavailable'});}
  };
