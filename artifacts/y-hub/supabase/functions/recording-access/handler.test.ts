@@ -164,3 +164,11 @@ it('rejects correctly signed legacy tickets without fixed-version scope',async()
  const signature=createHmac('sha256',env.ticketSecret).update(encoded).digest('base64url');
  expect((await read(encoded+'.'+signature)).status).toBe(401);
 });
+it('exports an opaque stable representation and exact size for safe download renewal',async()=>{
+ const initial=await (await issue(true)).json();expect(initial.bytes).toBe('8');
+ expect(initial.representation).toBe(JSON.parse(Buffer.from(initial.ticket.split('.')[0],'base64url').toString()).binding);
+ clock+=10000;const renewed=await (await issue(true)).json();expect(renewed.representation).toBe(initial.representation);expect(renewed.ticket).not.toBe(initial.ticket);
+ const response=await read(renewed.ticket);expect(response.headers.get('X-Recording-Representation')).toBe(initial.representation);expect(response.headers.get('Access-Control-Expose-Headers')).toContain('X-Recording-Representation');
+ binding.catalog_revision=2;expect((await (await issue(true)).json()).representation).not.toBe(initial.representation);
+ for(const value of [String(binding.object_id),String(binding.version_id),String(binding.object_key),digest])expect(JSON.stringify(initial)).not.toContain(value);
+});

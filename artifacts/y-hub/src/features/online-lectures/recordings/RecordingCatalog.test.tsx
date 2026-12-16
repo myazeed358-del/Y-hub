@@ -2,11 +2,15 @@ import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/reac
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {RecordingCatalog} from './RecordingCatalog';
 import * as api from './repository';
+import * as delivery from './download';
+import {RecordingDownloadError} from './downloadTransport';
+vi.mock('./download',()=>({downloadRecording:vi.fn(),saveRecording:vi.fn()}));
 vi.mock('./repository',()=>({listRecordings:vi.fn(),setRecordingPolicy:vi.fn(),setRecordingTrash:vi.fn()}));
 const mocked=vi.mocked(api),id='11111111-1111-4111-8111-111111111111';
 const row:api.Recording={id,lecture_id:id,lecture_title:'Recorded lesson',state:'ready',view_enabled:false,download_enabled:false,revision:4,created_at:'2026-12-01T12:00:00Z',expires_at:'2027-04-01T12:00:00Z',retry_attempts:0,retry_after:null,retry_needs_attention:false,expired:false,deleted_at:null,restore_until:null,can_restore:false};
+function enableDownloads(){vi.stubEnv('VITE_RECORDING_DOWNLOADS_ENABLED','true');mocked.listRecordings.mockResolvedValue({canManage:true,rows:[{...row,view_enabled:true,download_enabled:true}],next:null});}
 beforeEach(()=>{vi.resetAllMocks();mocked.listRecordings.mockResolvedValue({canManage:true,rows:[row],next:null});});
-afterEach(()=>{cleanup();vi.restoreAllMocks();});
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllEnvs();});
 it('uses server authority, shows expiry and does not invent a playback URL',async()=>{
  mocked.listRecordings.mockResolvedValue({canManage:false,rows:[{...row,view_enabled:true}],next:null});render(<RecordingCatalog course={id} ar={false}/>);
  await screen.findByText('Recorded lesson');expect(screen.queryByRole('checkbox')).toBeNull();expect(screen.queryByRole('link')).toBeNull();expect(screen.getByText(/Recording and playback are not available yet/)).toBeTruthy();expect(screen.getByText(/Access expires/)).toBeTruthy();
@@ -59,4 +63,45 @@ it('shows queued and exhausted processing honestly without claiming automatic ex
  await screen.findByText(/Awaiting processing worker/);expect(screen.getByText('Reprocessing attempts: 1/3')).toBeTruthy();
  mocked.listRecordings.mockResolvedValueOnce({canManage:true,rows:[{...row,state:'failed',retry_attempts:3,retry_needs_attention:true}],next:null});fireEvent.click(screen.getByText('Refresh recordings'));
  await screen.findByText(/instructor or administrator intervention required/);expect(screen.queryByText(/Awaiting processing worker/)).toBeNull();
+});
+it('keeps downloads disabled unless explicitly enabled',async()=>{
+ render(<RecordingCatalog course={id} ar={false}/>);await screen.findByText('Recorded lesson');expect(screen.queryByText('Download recording')).toBeNull();expect(delivery.downloadRecording).not.toHaveBeenCalled();
+});
+it('downloads only eligible rows, uses a fixed filename helper and disposes the URL on unmount',async()=>{
+ enableDownloads();const dispose=vi.fn(),blob=new Blob(['verified']);vi.mocked(delivery.downloadRecording).mockResolvedValue(blob);vi.mocked(delivery.saveRecording).mockReturnValue(dispose);
+ const view=render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Download recording'));
+ await screen.findByText('File prepared for browser download.');expect(delivery.downloadRecording).toHaveBeenCalledWith(id,expect.any(AbortSignal),expect.any(Function));expect(delivery.saveRecording).toHaveBeenCalledWith(blob);view.unmount();expect(dispose).toHaveBeenCalledTimes(1);
+});
+it.each([{...row,state:'processing' as const},{...row,expired:true},{...row,deleted_at:'2026-12-03T12:00:00Z'},{...row}])('hides unavailable student downloads',async unavailable=>{
+ enableDownloads();mocked.listRecordings.mockResolvedValue({canManage:false,rows:[unavailable],next:null});render(<RecordingCatalog course={id} ar={false}/>);await screen.findByText('Recorded lesson');expect(screen.queryByText('Download recording')).toBeNull();
+});
+it('allows an eligible student and prevents concurrent downloads or mutations',async()=>{
+ enableDownloads();mocked.listRecordings.mockResolvedValue({canManage:false,rows:[{...row,view_enabled:true,download_enabled:true}],next:null});
+ vi.mocked(delivery.downloadRecording).mockImplementation(async(_id,_signal,progress)=>{progress({received:4,total:8});return new Promise(()=>{});});
+ render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Download recording'));
+ await screen.findByText('Preparing download… 50%');fireEvent.click(screen.getByText('Download recording'));expect(delivery.downloadRecording).toHaveBeenCalledTimes(1);expect((screen.getByText('Refresh recordings') as HTMLButtonElement).disabled).toBe(true);
+});
+it('cancels and discards a late completion, then allows a fresh download',async()=>{
+ enableDownloads();let finish!:(blob:Blob)=>void;vi.mocked(delivery.downloadRecording).mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+ render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Download recording'));const signal=vi.mocked(delivery.downloadRecording).mock.calls[0][1];fireEvent.click(screen.getByText('Cancel download'));
+ expect(signal.aborted).toBe(true);await screen.findByText('Download cancelled.');await act(async()=>finish(new Blob(['late'])));expect(delivery.saveRecording).not.toHaveBeenCalled();expect((screen.getByText('Download recording') as HTMLButtonElement).disabled).toBe(false);
+});
+it('aborts when the section changes and prevents old results or progress from reaching the new section',async()=>{
+ enableDownloads();let finish!:(blob:Blob)=>void;vi.mocked(delivery.downloadRecording).mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}));
+ const view=render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Download recording'));const [,signal,progress]=vi.mocked(delivery.downloadRecording).mock.calls[0];view.rerender(<RecordingCatalog course="22222222-2222-4222-8222-222222222222" ar={false}/>);
+ await screen.findByText('Recorded lesson');expect(signal.aborted).toBe(true);await act(async()=>{progress({received:8,total:8});finish(new Blob(['late']));});expect(delivery.saveRecording).not.toHaveBeenCalled();expect(screen.queryByText(/Preparing download/)).toBeNull();
+});
+it.each([new RecordingDownloadError('too_large'),new Error('secret upstream path')])('reports safe actionable download errors',async failure=>{
+ enableDownloads();vi.mocked(delivery.downloadRecording).mockRejectedValue(failure);render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Download recording'));const alert=await screen.findByRole('alert');expect(alert.textContent).toContain(failure instanceof RecordingDownloadError?'128 MiB':'Refresh recordings');expect(screen.queryByText('secret upstream path')).toBeNull();expect(delivery.saveRecording).not.toHaveBeenCalled();
+});
+it('does not let a cancelled transfer unlock or publish over a newer download',async()=>{
+ enableDownloads();let old!:(blob:Blob)=>void,next!:(blob:Blob)=>void;
+ vi.mocked(delivery.downloadRecording).mockReturnValueOnce(new Promise(resolve=>{old=resolve;})).mockReturnValueOnce(new Promise(resolve=>{next=resolve;}));
+ render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Download recording'));fireEvent.click(screen.getByText('Cancel download'));fireEvent.click(screen.getByText('Download recording'));
+ await act(async()=>old(new Blob(['old'])));expect(delivery.saveRecording).not.toHaveBeenCalled();expect((screen.getByText('Download recording') as HTMLButtonElement).disabled).toBe(true);expect(screen.getByText('Cancel download')).toBeTruthy();
+ const fresh=new Blob(['fresh']);await act(async()=>next(fresh));expect(delivery.saveRecording).toHaveBeenCalledTimes(1);expect(delivery.saveRecording).toHaveBeenCalledWith(fresh);
+});
+
+it('keeps downloads disabled for managers when the catalog download policy is off',async()=>{
+ enableDownloads();mocked.listRecordings.mockResolvedValue({canManage:true,rows:[row],next:null});render(<RecordingCatalog course={id} ar={false}/>);await screen.findByText('Recorded lesson');expect(screen.queryByText('Download recording')).toBeNull();expect(delivery.downloadRecording).not.toHaveBeenCalled();
 });

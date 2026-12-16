@@ -44,7 +44,7 @@ export function createRecordingHandler(env:RecordingEnvironment,fetcher:typeof f
  }
  return async(req:Request):Promise<Response>=>{
   const origin=req.headers.get('origin');const headers:Record<string,string>={'Cache-Control':'private, no-store','Vary':'Origin, Authorization','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
-  if(origin&&env.origins.includes(origin))Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,apikey,content-type,range,x-client-info','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Expose-Headers':'Content-Range,Accept-Ranges,Content-Length'});
+  if(origin&&env.origins.includes(origin))Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,apikey,content-type,range,x-client-info','Access-Control-Allow-Methods':'GET,POST,OPTIONS','Access-Control-Expose-Headers':'Content-Range,Accept-Ranges,Content-Length,X-Recording-Representation'});
   const reply=(status:number,data:unknown)=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json'}});
   try{
    if(origin&&!env.origins.includes(origin))throw new Failure(403,'origin_denied');
@@ -78,7 +78,8 @@ export function createRecordingHandler(env:RecordingEnvironment,fetcher:typeof f
     let body;try{body=JSON.parse(new TextDecoder().decode(await bounded(req.body,2048)));}catch(error){if(error instanceof Failure)throw error;throw new Failure(400,'invalid_request');}
     if(!body||!isUuid(body.recording)||typeof body.download!=='boolean')throw new Failure(400,'invalid_request');
     const binding=await resolve(body.recording,body.download);const issued=seconds();
-    return reply(200,{ticket:await sign({v:2,user:user.id,recording:body.recording,download:body.download,binding:await fingerprint(binding),issued,expires:issued+TTL}),expires_at:new Date((issued+TTL)*1000).toISOString(),max_range_bytes:MAX_RANGE});
+    const representation=await fingerprint(binding);
+    return reply(200,{ticket:await sign({v:2,user:user.id,recording:body.recording,download:body.download,binding:representation,issued,expires:issued+TTL}),expires_at:new Date((issued+TTL)*1000).toISOString(),max_range_bytes:MAX_RANGE,representation,bytes:binding.bytes});
    }
    const ticket=await verify(new URL(req.url).searchParams.get('ticket')??'',user.id);
    const match=/^bytes=(\d+)-(\d+)$/.exec(req.headers.get('range')??'');
@@ -97,7 +98,7 @@ export function createRecordingHandler(env:RecordingEnvironment,fetcher:typeof f
    await versionInfo(binding);await privateVersionedBucket();
    if(await fingerprint(await resolve(ticket.recording,ticket.download))!==ticket.binding)throw new Failure(409,'recording_changed');
    if(ticket.expires<=seconds())throw new Failure(401,'ticket_expired');
-   return new Response(bytes,{status:206,headers:{...headers,'Content-Type':'video/mp4','Content-Length':String(bytes.length),'Content-Range':`bytes ${first}-${last}/${total}`,'Accept-Ranges':'bytes','Content-Disposition':`${ticket.download?'attachment':'inline'}; filename="recording.mp4"`}});
+   return new Response(bytes,{status:206,headers:{...headers,'Content-Type':'video/mp4','Content-Length':String(bytes.length),'Content-Range':`bytes ${first}-${last}/${total}`,'Accept-Ranges':'bytes','X-Recording-Representation':ticket.binding,'Content-Disposition':`${ticket.download?'attachment':'inline'}; filename="recording.mp4"`}});
   }catch(error){return reply(error instanceof Failure?error.status:503,{error:error instanceof Failure?error.code:'delivery_unavailable'});}
  };
 }

@@ -1,16 +1,38 @@
 import {useEffect,useRef,useState} from 'react';
 import {Button} from '@workspace/y-hub-ds/components/ui/button';
 import {listRecordings,setRecordingPolicy,setRecordingTrash,type Recording,type RecordingCursor} from './repository';
+import {downloadRecording,saveRecording} from './download';
+import {RecordingDownloadError,type DownloadProgress} from './downloadTransport';
 export function RecordingCatalog({course,ar}:{course:string;ar:boolean}){
  const [page,setPage]=useState<Awaited<ReturnType<typeof listRecordings>>|null>(null);
  const [cursor,setCursor]=useState<RecordingCursor|null>(null),[refresh,setRefresh]=useState(0);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const controller=useRef<AbortController|null>(null),working=useRef(false);
+ const downloadController=useRef<AbortController|null>(null),saved=useRef<(()=>void)|null>(null);
+ const [download,setDownload]=useState<{id:string;progress:DownloadProgress|null}|null>(null);
+ const [downloadNotice,setDownloadNotice]=useState<'failed'|'too_large'|'prepared'|'cancelled'|null>(null);
+ const downloadsEnabled=import.meta.env.VITE_RECORDING_DOWNLOADS_ENABLED==='true';
  useEffect(()=>{
   const abort=new AbortController();controller.current=abort;setLoading(true);setError(false);setPage(null);working.current=false;setBusy(false);
+  setDownload(null);setDownloadNotice(null);
   void listRecordings(course,cursor,abort.signal).then(result=>{if(!abort.signal.aborted)setPage(result);},()=>{if(!abort.signal.aborted)setError(true);}).finally(()=>{if(!abort.signal.aborted)setLoading(false);});
-  return()=>abort.abort();
+  return()=>{abort.abort();downloadController.current?.abort();downloadController.current=null;saved.current?.();saved.current=null;};
  },[course,cursor,refresh]);
+ function cancelDownload(){
+  downloadController.current?.abort();downloadController.current=null;
+  working.current=false;setBusy(false);setDownload(null);setDownloadNotice('cancelled');
+ }
+ async function startDownload(row:Recording){
+  if(!downloadsEnabled||working.current||loading||error||!page||row.deleted_at||row.expired||row.state!=='ready'||!row.download_enabled||(!page.canManage&&!row.view_enabled))return;
+  const abort=new AbortController();downloadController.current=abort;working.current=true;
+  setBusy(true);setDownload({id:row.id,progress:null});setDownloadNotice(null);saved.current?.();saved.current=null;
+  try{
+   const blob=await downloadRecording(row.id,abort.signal,progress=>{if(downloadController.current===abort&&!abort.signal.aborted)setDownload({id:row.id,progress});});
+   if(downloadController.current!==abort||abort.signal.aborted)return;
+   saved.current=saveRecording(blob);setDownloadNotice('prepared');
+  }catch(failure){if(downloadController.current===abort&&!abort.signal.aborted)setDownloadNotice(failure instanceof RecordingDownloadError&&failure.code==='too_large'?'too_large':'failed');}
+  finally{if(downloadController.current===abort){downloadController.current=null;working.current=false;setBusy(false);setDownload(null);}}
+ }
  async function change(row:Recording,view:boolean,download:boolean){
   const abort=controller.current;if(!abort||abort.signal.aborted||working.current||!page?.canManage||error||row.deleted_at||row.expired||row.state!=='ready')return;
   if(download&&!row.download_enabled&&!window.confirm(ar?'السماح بالتنزيل؟ لا يمكن سحب النسخ التي حُفظت خارج المنصة.':'Allow downloads? Copies saved outside the platform cannot be recalled.'))return;
@@ -31,7 +53,8 @@ export function RecordingCatalog({course,ar}:{course:string;ar:boolean}){
  const states={processing:ar?'قيد المعالجة':'Processing',ready:ar?'تمت المعالجة':'Processed',failed:ar?'فشلت المعالجة':'Processing failed'};
  return <section className="space-y-3 rounded-xl border border-border p-4" aria-label={ar?'تسجيلات الشعبة':'Section recordings'} aria-busy={loading||busy}>
   <h2 className="font-semibold">{ar?'تسجيلات الشعبة':'Section recordings'}</h2>
-  <p className="text-sm text-muted-foreground">{ar?'التسجيل والتشغيل غير متاحين حاليًا. التنزيل معطّل افتراضيًا، والأوقات أدناه بالتوقيت العالمي UTC.':'Recording and playback are not available yet. Downloads are disabled by default. Times below are UTC.'}</p>
+  <p className="text-sm text-muted-foreground">{downloadsEnabled?(ar?'التشغيل غير متاح حاليًا. تنزيل التسجيلات المتاحة حتى 128 MiB؛ النسخ المحفوظة خارج المنصة لا يمكن سحبها. الأوقات بالتوقيت العالمي UTC.':'Playback is not available yet. Available recordings can be downloaded up to 128 MiB; saved copies cannot be recalled. Times are UTC.'):(ar?'التسجيل والتشغيل غير متاحين حاليًا. التنزيل معطّل افتراضيًا، والأوقات أدناه بالتوقيت العالمي UTC.':'Recording and playback are not available yet. Downloads are disabled by default. Times below are UTC.')}</p>
+  {downloadNotice&&<p role={downloadNotice==='failed'||downloadNotice==='too_large'?'alert':'status'}>{downloadNotice==='too_large'?(ar?'التسجيل أكبر من حد التنزيل الحالي (128 MiB).':'This recording exceeds the current download limit (128 MiB).'):downloadNotice==='failed'?(ar?'تعذر إكمال التنزيل. حدّث التسجيلات للتحقق من الصلاحيات ثم أعد المحاولة.':'Download could not be completed. Refresh recordings to check access, then try again.'):downloadNotice==='cancelled'?(ar?'أُلغي التنزيل.':'Download cancelled.'):(ar?'جُهز الملف للتنزيل في المتصفح.':'File prepared for browser download.')}</p>}
   {loading&&<p role="status">{ar?'جارٍ تحميل التسجيلات…':'Loading recordings…'}</p>}
   {error&&<p role="alert">{ar?'تعذر تأكيد الطلب. حدّث للتحقق من الصلاحيات والحالة الحالية قبل إعادة المحاولة.':'Request not confirmed. Refresh to verify current access and state before retrying.'}</p>}
   {page&&!page.rows.length&&<p>{ar?'لا توجد تسجيلات متاحة.':'No available recordings.'}</p>}
@@ -42,6 +65,8 @@ export function RecordingCatalog({course,ar}:{course:string;ar:boolean}){
    {page.canManage&&row.retry_attempts>0&&<p>{ar?'محاولات إعادة المعالجة: ':'Reprocessing attempts: '}{row.retry_attempts}/3</p>}
    <p className="text-sm">{ar?'أُضيف: ':'Added: '}<time dateTime={row.created_at}>{new Intl.DateTimeFormat(ar?'ar':'en',{dateStyle:'medium',timeStyle:'medium',timeZone:'UTC'}).format(new Date(row.created_at))}</time></p>
    <p className="text-sm">{ar?'انتهاء الوصول: ':'Access expires: '}<time dateTime={row.expires_at}>{new Intl.DateTimeFormat(ar?'ar':'en',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(row.expires_at))}</time></p>
+   {downloadsEnabled&&!row.deleted_at&&!row.expired&&row.state==='ready'&&row.download_enabled&&(page.canManage||row.view_enabled)&&<Button type="button" variant="outline" disabled={busy||loading||error} onClick={()=>void startDownload(row)}>{ar?'تنزيل التسجيل':'Download recording'}</Button>}
+   {download?.id===row.id&&<div className="space-y-2"><p role="status">{ar?'جارٍ تجهيز التنزيل…':'Preparing download…'}{download.progress&&` ${Math.floor(download.progress.received/download.progress.total*100)}%`}</p><Button type="button" variant="outline" onClick={cancelDownload}>{ar?'إلغاء التنزيل':'Cancel download'}</Button></div>}
    {page.canManage&&!row.deleted_at&&<fieldset disabled={busy||loading||row.expired||row.state!=='ready'} className="space-y-2">
     <label className="flex gap-2 text-sm"><input type="checkbox" checked={row.view_enabled} onChange={e=>void change(row,e.target.checked,e.target.checked&&row.download_enabled)}/>{ar?'إتاحة المشاهدة للطلاب المسجلين':'Allow viewing for enrolled students'}</label>
     <label className="flex gap-2 text-sm"><input type="checkbox" checked={row.download_enabled} disabled={!row.view_enabled} onChange={e=>void change(row,row.view_enabled,e.target.checked)}/>{ar?'السماح بالتنزيل':'Allow downloads'}</label>
