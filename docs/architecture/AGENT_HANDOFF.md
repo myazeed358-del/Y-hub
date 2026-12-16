@@ -1,3 +1,18 @@
+# Bounded browser download checkpoint — 2026-12-16
+
+Implementation `fc1f1f0` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `e00fda617d6d107b33d202f2c16a8cb89186d0f2`; main36fa1f5 unchanged. Read [RECORDING_BROWSER_DOWNLOADS](../approved-specifications/RECORDING_BROWSER_DOWNLOADS.md).49/64/65 advance but remain partial;42 locally complete/29 partial/0 not started unchanged.
+
+The gateway adds exact byte size and an opaque representation to authenticated ticket issuance, with the same representation exposed on ranges. Existing version-bound server checks remain intact. The new browser transport pins account, representation and total across renewal, validates exact bounded contiguous206 responses, reauthorizes after assembly and exposes only a complete Blob. One renewal retry per401 range; other failures stop.128MiB file cap before media,15-second transport/stream and15-minute transfer abort signals; no persisted partial file or Storage URL.
+
+Catalog downloads are behind default-disabled VITE_RECORDING_DOWNLOADS_ENABLED. The download policy applies to managers too. One transfer per catalog, progress/cancel, scope/unmount cancellation and stale-operation isolation; temporary object URLs are disposed. Arabic/English limits/errors are explicit. Playback and large-file streaming remain missing. Bytes already delivered/saved cannot be recalled; final authorization and browser delivery are not atomic.
+
+PASS: full2969 Vitest tests across298 files (54 additional cases),36 Python tests, all workspace TypeScript, architecture/math/module guards, generated verifier and Vite build. Final complete verification exited0; no skipped/disabled tests.
+144 focused cases and standalone strict gateway/contract types passed. Chromium390px Arabic student/1280px English instructor passed saved-byte equality, renewal, final denial/change, size limit, cancel and departure. All external browser requests are intercepted; media bytes are synthetic. No SQL/native Auth/worker rerun for this no-schema/no-worker increment; prior168 SQL/16 native/78 worker results are historical. First full run lacked synthetic Supabase env and failed collection; use the explicit test settings in the report. No disabled tests.
+
+Fresh read-only production: ledger73, private bucket, versioning DISABLED. Five unregistered dependencies unchanged:20261211145734/20261213094407/20261213201542/20261214194144/20261215142101. No new migration or production SQL/repair/upload/bucket/versioning/deployment/cron action. Prior nine aliases must not be replayed. No historical schema/hash recertification; advisor state is historical from2026-12-15.
+
+NEXT: publication authority, authoritative semester calendar and trusted catalog finalization; browser playback/seeking, streaming/resumable large downloads, retention/lifecycle and hosted provider/Storage validation. Do not restart completed bounded-download assembly. Previous published heade00fda6 failed Vercel; inspect latest CI before merge, without guessing the cause or bypassing checks. Account-wide Codex sessions unavailable. Historical checkpoints follow.
+
 # Version-bound range delivery checkpoint — 2026-12-15
 
 Implementation `3ea99a9` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `4858d509fb45c1530fcdfa9ecf19de02f7e91333`; main36fa1f5 unchanged. Read [RECORDING_VERSION_DELIVERY](../approved-specifications/RECORDING_VERSION_DELIVERY.md). Decisions49/64/65 advance but remain partial;46 also partial. Totals42 locally complete/29 partial/0 not started unchanged.

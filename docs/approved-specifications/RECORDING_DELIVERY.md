@@ -1,3 +1,7 @@
+# Browser download assembly — 2026-12-16
+
+See [RECORDING_BROWSER_DOWNLOADS](RECORDING_BROWSER_DOWNLOADS.md) for the opt-in128MiB catalog download, opaque representation/size response fields, authenticated renewal, exact range assembly, cancellation and final authorization. Playback/large-file streaming and production rollout remain pending;49/64/65 stay partial. Earlier delivery checkpoints follow.
+
 # Version-bound range delivery — 2026-12-15
 
 Implementation `3ea99a9`, PR50. [Current delivery contract, tests and production state](RECORDING_VERSION_DELIVERY.md). The gateway now resolves current user authority with the exact stored version and catalog revision, binds v2 tickets to that scope and conditionally reads only versionId. It rechecks scope/privacy/metadata before returning buffered bytes; no legacy/current-object fallback or readiness change.49/64/65 remain partial, as does46;42 locally complete/29 partial/0 not started unchanged.

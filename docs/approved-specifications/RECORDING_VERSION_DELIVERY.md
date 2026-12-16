@@ -1,3 +1,7 @@
+# Browser protocol extension — 2026-12-16
+
+[Browser downloads](RECORDING_BROWSER_DOWNLOADS.md) now consume exact size and opaque representation metadata, with renewal and final authorization. The pinned-version gateway checks below remain intact; the new browser cap is128MiB and no production flag is enabled. Earlier checkpoint follows.
+
 # Version-bound recording range delivery — 2026-12-15
 
 Decisions49/64/65 advance within their partial implementation;46 remains partial. The private gateway now serves only the exact persisted Storage version authorized for the current user and catalog revision. It no longer derives an unversioned source as `<recording>.mp4` or issues an unbound ticket.
