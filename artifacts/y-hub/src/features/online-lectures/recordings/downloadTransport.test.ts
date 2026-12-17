@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {beforeEach,expect,it,vi} from 'vitest';
-import {createRecordingDownloader,RECORDING_DOWNLOAD_LIMIT} from './downloadTransport';
+import {createRecordingDownloader,createRecordingViewer,RECORDING_DOWNLOAD_LIMIT} from './downloadTransport';
 const id='22222222-2222-4222-8222-222222222222',endpoint='https://isolated.test/functions/v1/recording-access';
 const representation='b'.repeat(43),content=new Uint8Array([1,2,3,4,5,6,7,8]);
 let clock:number,issued:number,identity:string,size:string,scope:string,expiry:number,range:number;
@@ -88,4 +88,24 @@ it('never forwards credentials to an invalid or redirected endpoint',async()=>{
  for(const invalid of ['http://isolated.test/functions/v1/recording-access',endpoint+'?token=x','https://x:y@isolated.test/functions/v1/recording-access','https://isolated.test/foreign'])await expect(createRecordingDownloader({endpoint:invalid,anonKey:'public',session,fetcher})(id,new AbortController().signal)).rejects.toThrow();
  expect(fetcher).not.toHaveBeenCalled();
  fetcher.mockResolvedValue(new Response(null,{status:302,headers:{Location:'https://foreign.test'}}));await expect(run()).rejects.toThrow();expect(fetcher).toHaveBeenCalledTimes(1);
+});
+const view=(signal=new AbortController().signal)=>createRecordingViewer({endpoint,anonKey:'public-test',fetcher,session,now:()=>clock})(id,signal,progress);
+it('uses only view permission for media assembly and later checks, without requesting more bytes',async()=>{
+ const result=await view();expect(new Uint8Array(await result.blob.arrayBuffer())).toEqual(content);fetcher.mockClear();clock+=20*60*1000;await result.authorize();
+ expect(fetcher).toHaveBeenCalledTimes(1);expect(fetcher.mock.calls[0][1]?.method).toBe('POST');expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({recording:id,download:false});
+});
+it('never requests download permission for the initial player load or renewal',async()=>{
+ amend=r=>{clock+=21000;return r;};await view();
+ for(const [,init] of fetcher.mock.calls.filter(([,i])=>i?.method==='POST'))expect(JSON.parse(String(init?.body))).toEqual({recording:id,download:false});
+});
+it.each(['scope','size','identity','denied'])('rejects a retained player when %s changes after assembly',async change=>{
+ const result=await view();if(change==='scope')scope='c'.repeat(43);if(change==='size')size='9';if(change==='identity')identity='user-b';if(change==='denied')fetcher.mockResolvedValue(json({},403));
+ await expect(result.authorize()).rejects.toThrow();
+});
+it('rejects later player checks after its caller cancels without contacting the gateway',async()=>{
+ const abort=new AbortController(),result=await view(abort.signal);abort.abort();fetcher.mockClear();await expect(result.authorize()).rejects.toThrow();expect(fetcher).not.toHaveBeenCalled();
+});
+it('does not reuse an expired assembly deadline for later player authorization',async()=>{
+ const assembly=new AbortController();const timeout=vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>ms===15*60*1000?assembly.signal:new AbortController().signal);
+ try{const result=await view();assembly.abort();await expect(result.authorize()).resolves.toBeUndefined();}finally{timeout.mockRestore();}
 });

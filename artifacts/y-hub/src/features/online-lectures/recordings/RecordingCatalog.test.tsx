@@ -4,6 +4,7 @@ import {RecordingCatalog} from './RecordingCatalog';
 import * as api from './repository';
 import * as delivery from './download';
 import {RecordingDownloadError} from './downloadTransport';
+vi.mock('./RecordingPlayer',()=>({RecordingPlayer:({recording,onClose}:{recording:string;onClose:()=>void})=><div data-testid="player" data-recording={recording}><button onClick={onClose}>Close player</button></div>}));
 vi.mock('./download',()=>({downloadRecording:vi.fn(),saveRecording:vi.fn()}));
 vi.mock('./repository',()=>({listRecordings:vi.fn(),setRecordingPolicy:vi.fn(),setRecordingTrash:vi.fn()}));
 const mocked=vi.mocked(api),id='11111111-1111-4111-8111-111111111111';
@@ -104,4 +105,20 @@ it('does not let a cancelled transfer unlock or publish over a newer download',a
 
 it('keeps downloads disabled for managers when the catalog download policy is off',async()=>{
  enableDownloads();mocked.listRecordings.mockResolvedValue({canManage:true,rows:[row],next:null});render(<RecordingCatalog course={id} ar={false}/>);await screen.findByText('Recorded lesson');expect(screen.queryByText('Download recording')).toBeNull();expect(delivery.downloadRecording).not.toHaveBeenCalled();
+});
+it('keeps playback unavailable by default',async()=>{render(<RecordingCatalog course={id} ar={false}/>);await screen.findByText('Recorded lesson');expect(screen.queryByText('Watch recording')).toBeNull();});
+it('allows student viewing without download permission and closes on refresh',async()=>{
+ vi.stubEnv('VITE_RECORDING_PLAYBACK_ENABLED','true');mocked.listRecordings.mockResolvedValue({canManage:false,rows:[{...row,view_enabled:true}],next:null});render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Watch recording'));expect(screen.getByTestId('player').dataset.recording).toBe(id);expect(screen.queryByText('Download recording')).toBeNull();fireEvent.click(screen.getByText('Refresh recordings'));await waitFor(()=>expect(screen.queryByTestId('player')).toBeNull());
+});
+it.each([{...row},{...row,view_enabled:true,expired:true},{...row,view_enabled:true,state:'processing' as const},{...row,view_enabled:true,deleted_at:'2026-12-16T00:00:00Z'}])('hides unavailable student playback',async unavailable=>{
+ vi.stubEnv('VITE_RECORDING_PLAYBACK_ENABLED','true');mocked.listRecordings.mockResolvedValue({canManage:false,rows:[unavailable],next:null});render(<RecordingCatalog course={id} ar={false}/>);await screen.findByText('Recorded lesson');expect(screen.queryByText('Watch recording')).toBeNull();
+});
+it('permits the current manager to view privately and closes before policy changes',async()=>{
+ vi.stubEnv('VITE_RECORDING_PLAYBACK_ENABLED','true');mocked.setRecordingPolicy.mockResolvedValue({id,revision:5,view_enabled:true,download_enabled:false});render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Watch recording'));expect(screen.getByTestId('player')).toBeTruthy();fireEvent.click(screen.getByLabelText('Allow viewing for enrolled students'));expect(screen.queryByTestId('player')).toBeNull();await waitFor(()=>expect(mocked.setRecordingPolicy).toHaveBeenCalled());
+});
+it('prevents concurrent playback and download, then allows download after closing',async()=>{
+ enableDownloads();vi.stubEnv('VITE_RECORDING_PLAYBACK_ENABLED','true');vi.mocked(delivery.downloadRecording).mockReturnValue(new Promise(()=>{}));render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Watch recording'));fireEvent.click(screen.getByText('Download recording'));expect(delivery.downloadRecording).not.toHaveBeenCalled();fireEvent.click(screen.getByText('Close player'));fireEvent.click(screen.getByText('Download recording'));expect(delivery.downloadRecording).toHaveBeenCalledTimes(1);expect((screen.getByText('Watch recording') as HTMLButtonElement).disabled).toBe(true);
+});
+it('disposes the selected player when the section changes',async()=>{
+ vi.stubEnv('VITE_RECORDING_PLAYBACK_ENABLED','true');const view=render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Watch recording'));view.rerender(<RecordingCatalog course="22222222-2222-4222-8222-222222222222" ar={false}/>);await waitFor(()=>expect(screen.queryByTestId('player')).toBeNull());
 });

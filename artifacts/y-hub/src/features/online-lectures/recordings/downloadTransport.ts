@@ -1,4 +1,4 @@
-/** Bounded, sequential download. No ticket, token, range or partial file is persisted. */
+/** Bounded media assembly. No ticket, token, range or partial file is persisted. */
 export const RECORDING_DOWNLOAD_LIMIT = 128 * 1024 * 1024;
 const RANGE_LIMIT = 1024 * 1024;
 export class RecordingDownloadError extends Error {
@@ -14,6 +14,7 @@ type Dependencies = {
 };
 type Ticket = {ticket: string; representation: string; size: number; range: number; expires: number};
 export type DownloadProgress = {received: number; total: number};
+export type RecordingPlayback = {blob: Blob; authorize: () => Promise<void>};
 const fail = (): never => { throw new RecordingDownloadError('unavailable'); };
 
 async function readBounded(response: Response, limit: number, signal: AbortSignal) {
@@ -45,13 +46,13 @@ async function readBounded(response: Response, limit: number, signal: AbortSigna
   }
 }
 
-export function createRecordingDownloader({endpoint, anonKey, session, fetcher = fetch, now = Date.now}: Dependencies) {
+function createRecordingTransfer({endpoint, anonKey, session, fetcher = fetch, now = Date.now}: Dependencies, download: boolean) {
   return async (recording: string, outerSignal: AbortSignal, progress: (value: DownloadProgress) => void = () => {}) => {
     const url = new URL(endpoint);
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
       || url.pathname !== '/functions/v1/recording-access' || !anonKey
       || !/^[0-9a-f-]{36}$/.test(recording) || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(recording)) return fail();
-    const signal = AbortSignal.any([outerSignal, AbortSignal.timeout(15 * 60 * 1000)]);
+    let signal = AbortSignal.any([outerSignal, AbortSignal.timeout(15 * 60 * 1000)]);
     let user: string | undefined, original: Ticket | undefined;
     const parts: Uint8Array<ArrayBuffer>[] = [];
     async function request(query: string, init: RequestInit) {
@@ -70,7 +71,7 @@ export function createRecordingDownloader({endpoint, anonKey, session, fetcher =
       return {response, requestSignal};
     }
     async function issue(): Promise<Ticket> {
-      const {response, requestSignal} = await request('', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({recording, download: true})});
+      const {response, requestSignal} = await request('', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({recording, download})});
       if (response.status !== 200) { await response.body?.cancel(); return fail(); }
       let data;
       try { data = JSON.parse(new TextDecoder().decode(await readBounded(response, 4096, requestSignal))); }
@@ -111,9 +112,22 @@ export function createRecordingDownloader({endpoint, anonKey, session, fetcher =
         parts.push(bytes); start += bytes.length;
         progress({received: start, total: original.size});
       }
-      // Reauthorize the whole assembled result before exposing a browser download.
+      // Reauthorize the whole assembled result before exposing browser media.
       await issue(); signal.throwIfAborted();
-      return new Blob(parts, {type: 'video/mp4'});
+      const blob = new Blob(parts, {type: 'video/mp4'});
+      // The assembly deadline must not cap a legitimate long playback session.
+      // Later checks still use the caller lifetime and fresh per-request deadlines.
+      signal = outerSignal;
+      return {blob, authorize: async () => { await issue(); signal.throwIfAborted(); }};
     } finally { parts.length = 0; }
   };
+}
+
+export function createRecordingDownloader(dependencies: Dependencies) {
+  const transfer = createRecordingTransfer(dependencies, true);
+  return async (...args: Parameters<typeof transfer>) => (await transfer(...args)).blob;
+}
+
+export function createRecordingViewer(dependencies: Dependencies) {
+  return createRecordingTransfer(dependencies, false);
 }
