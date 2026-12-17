@@ -1,0 +1,15 @@
+# Recording playback in the section catalog
+
+Implementation `4318506` on [PR #50](https://github.com/myazeed358-del/Y-hub/pull/50) adds a Watch recording action in Arabic and English. The preceding published tip was `eacc3e5a8f9621febb666aff05d0f30d3545f335`.
+
+With `VITE_RECORDING_PLAYBACK_ENABLED=true`, authorized users can open a ready recording and seek with the native video controls. Viewing uses the existing gateway with `download: false` for issuance, renewal, range requests via the issued ticket, and the final access check. The catalog accepts one open player and keeps the separate download permission. The playback flag defaults to off.
+
+The browser assembles at most 128 MiB from contiguous authenticated ranges into a temporary Blob. Playback starts after the full file arrives. A change in user, catalog revision or representation invalidates the operation. During viewing, the player checks on play, seek, focus, return to visibility and every 10 seconds while visible. A failed check or 15-second check timeout detaches the video and revokes the object URL. Moving to the background pauses playback. Closing the player, leaving the section, signing out, going offline, or a pagehide event disposes the media or cancels preparation. The client can stop playback only once it detects lost access. Bytes already delivered to the device can be copied, and controlsList is a browser UI hint.
+
+Local verification used the actual gateway handler and view-mode client with fixture upstream responses. The focused suite passed 185 cases, including 18 player lifecycle cases. Chromium decoded a local H.264 MP4, played it, sought past the 3-second mark, and removed its source on the next periodic check after permission was withdrawn. The same test passed for a student at 390px in Arabic and an instructor at 1280px in English. Auth, catalog and gateway network responses in Chromium were synthetic. Run `scripts/test-recording-playback-browser.mjs` against the local Vite server with playback enabled and the synthetic configuration used in the browser downloads report.
+
+Read-only inspection of `rspdfdrmswixcmpozgzr` found 73 registered migrations and a private lecture-recordings bucket with versioning disabled. The five pending recording dependencies from the previous report remain prerequisites for hosted use. This change adds no SQL and made no production changes. The last native SQL and Auth/PostgREST checks are recorded in [the delivery report](RECORDING_VERSION_DELIVERY.md).
+
+Decisions 49, 52, 64 and 65 remain partial. Publication authority, semester dates, catalog finalization, streaming for larger files and hosted provider/storage verification remain open. The approved decision tally stays at 42 locally complete and 29 partial. GitHub branch and local commit coverage is documented in [the branch review](BRANCH_REVIEW_2026-12-17.md).
+
+The complete workspace check passed 3,010 Vitest tests across 300 files and 36 Python tests. Workspace TypeScript, architecture and module boundaries, generated verifier and Vite build also passed. No database migration or worker code changed in this checkpoint.

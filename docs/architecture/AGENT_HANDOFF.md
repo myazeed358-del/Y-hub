@@ -1,3 +1,7 @@
+# Recording playback checkpoint — 2026-12-17
+
+Implementation `4318506` on PR #50 adds bounded in-page playback with independent view authorization, seeking and periodic revocation checks. The previous verified published tip was `eacc3e5a8f9621febb666aff05d0f30d3545f335`. Both Chromium roles played and sought a generated H.264 file and stopped on withdrawal. 185 focused tests passed. 49/52/64/65 remain partial. See [playback evidence](../approved-specifications/RECORDING_BROWSER_PLAYBACK.md) and [branch inventory](../approved-specifications/BRANCH_REVIEW_2026-12-17.md). The next recording dependencies are trusted publication, semester dates, large-media streaming and hosted verification.
+
 # Bounded browser download checkpoint — 2026-12-16
 
 Implementation `fc1f1f0` on feature/recording-output-evidence-20261211 / [PR50](https://github.com/myazeed358-del/Y-hub/pull/50). Previous verified remote `e00fda617d6d107b33d202f2c16a8cb89186d0f2`; main36fa1f5 unchanged. Read [RECORDING_BROWSER_DOWNLOADS](../approved-specifications/RECORDING_BROWSER_DOWNLOADS.md).49/64/65 advance but remain partial;42 locally complete/29 partial/0 not started unchanged.
