@@ -3,6 +3,94 @@ import datetime,unittest,uuid
 import test_lecture_authority as fixtures
 
 class RecordingCatalogHTTP(unittest.TestCase):
+ def test_fixed_version_binding_is_service_only_fenced_and_not_published(self):
+  c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  t=self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'})
+  provider='EG_'+uuid.uuid4().hex
+  done=self.ok('service','complete_recording_command',{'p_id':j['id'],'p_token':t['token'],'p_provider_id':provider,'p_provider_state':'complete'})
+  scope={'p_id':j['id'],'p_revision':done['revision']}
+  self.ok('service','record_recording_output_observation',{**scope,'p_provider_id':provider,'p_object_key':j['id']+'.mp4','p_bytes':'9007199254740993','p_duration_ns':'1000000000','p_etag':'"source"','p_prefix_sha256':'a'*64})
+  evidence=self.ok('service','recording_output_evidence',scope)
+  self.ok('service','record_recording_media_verification',{**scope,'p_evidence':evidence,'p_profile':'mp4-h264-aac-v1','p_sha256':'b'*64,'p_duration_ns':'1000000000','p_frames':'10','p_width':640,'p_height':480,'p_audio_codec':None})
+  verified=self.ok('service','recording_media_verification',scope)
+  args={**scope,'p_evidence':evidence,'p_verification':verified,'p_object_id':str(uuid.uuid4()),'p_version_id':str(uuid.uuid4()),'p_etag':'"version-v1"'}
+  self.assertIsNone(self.ok('service','recording_version_binding',scope))
+  for who in [None,*self.users]:
+   self.assertIn(self.request(who,'record_recording_version_binding',args)[0],(401,403))
+   self.assertIn(self.request(who,'recording_version_binding',scope)[0],(401,403))
+   self.assertIn(self.request(who,'lecture_recording_delivery',{'p_recording':j['id'],'p_user':self.users['old'][0],'p_download':False})[0],(401,403))
+  for change in [{'p_revision':done['revision']-1},{'p_verification':{**verified,'sha256':'c'*64}}]:
+   self.assertEqual(self.request('service','record_recording_version_binding',{**args,**change})[0],409)
+  bound=self.ok('service','record_recording_version_binding',args)
+  self.assertEqual(bound['version_id'],args['p_version_id']);self.assertEqual(bound['bytes'],'9007199254740993')
+  self.assertEqual(bound['object_key'],'verified/'+j['id']+'/'+'b'*64+'.mp4')
+  self.assertEqual(self.ok('service','record_recording_version_binding',args),bound)
+  self.assertEqual(self.ok('service','recording_version_binding',scope),bound)
+  self.assertEqual(self.request('service','record_recording_version_binding',{**args,'p_version_id':str(uuid.uuid4())})[0],409)
+  self.assertIsNone(self.ok('service','recording_version_binding',{**scope,'p_revision':done['revision']-1}))
+  self.assertEqual(self.ok('old','latest_recording_job',{'p_lecture':l}),done)
+  self.assertEqual(self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'],[])
+  target={'p_recording':j['id'],'p_user':self.users['old'][0],'p_download':False}
+  self.assertIsNone(self.ok('service','lecture_recording_delivery',target))
+  end=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=90)).isoformat()
+  self.ok('service','register_lecture_recording',{'p_id':j['id'],'p_lecture':l,'p_semester_end':end})
+  self.ok('service','finish_lecture_recording',{'p_id':j['id'],'p_state':'ready','p_revision':0})
+  self.assertEqual(self.ok('service','lecture_recording_delivery',target),{**bound,'catalog_revision':1})
+  student={**target,'p_user':self.users['student'][0]}
+  self.assertIsNone(self.ok('service','lecture_recording_delivery',student))
+  self.ok('old','set_lecture_recording_policy',{'p_id':j['id'],'p_view':True,'p_download':False,'p_revision':1})
+  self.assertEqual(self.ok('service','lecture_recording_delivery',student)['catalog_revision'],2)
+  self.assertIsNone(self.ok('service','lecture_recording_delivery',{**student,'p_download':True}))
+  self.stack.sql(f"UPDATE public.course_enrollments SET status='dropped' WHERE course_id='{c}' AND student_id='{self.users['student'][0]}'")
+  self.assertIsNone(self.ok('service','lecture_recording_delivery',student))
+
+
+ def test_media_verification_receipt_is_service_only_scoped_and_not_ready(self):
+  c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  t=self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'});provider='EG_'+uuid.uuid4().hex
+  done=self.ok('service','complete_recording_command',{'p_id':j['id'],'p_token':t['token'],'p_provider_id':provider,'p_provider_state':'complete'})
+  reader={'p_id':j['id'],'p_revision':done['revision']}
+  self.ok('service','record_recording_output_observation',{**reader,'p_provider_id':provider,'p_object_key':j['id']+'.mp4','p_bytes':'9007199254740993','p_duration_ns':'9007199254740993','p_etag':'"v1"','p_prefix_sha256':'a'*64})
+  e=self.ok('service','recording_output_evidence',reader)
+  args={**reader,'p_evidence':e,'p_profile':'mp4-h264-aac-v1','p_sha256':'b'*64,'p_duration_ns':'9007199254740993','p_frames':'300','p_width':1280,'p_height':720,'p_audio_codec':'aac'}
+  self.assertIsNone(self.ok('service','recording_media_verification',reader))
+  for who in [None,*self.users]:
+   self.assertIn(self.request(who,'record_recording_media_verification',args)[0],(401,403))
+   self.assertIn(self.request(who,'recording_media_verification',reader)[0],(401,403))
+  for change in [{'p_revision':done['revision']-1},{'p_evidence':{**e,'etag':'"other"'}}]:
+   self.assertEqual(self.request('service','record_recording_media_verification',{**args,**change})[0],409)
+  receipt=self.ok('service','record_recording_media_verification',args)
+  self.assertEqual(receipt,{'id':j['id'],'revision':done['revision'],'profile':'mp4-h264-aac-v1','sha256':'b'*64})
+  self.assertEqual(self.ok('service','record_recording_media_verification',args),receipt)
+  self.assertEqual(self.request('service','record_recording_media_verification',{**args,'p_sha256':'c'*64})[0],409)
+  self.assertEqual(self.ok('service','recording_media_verification',reader)['measured_duration_ns'],'9007199254740993')
+  self.assertIsNone(self.ok('service','recording_media_verification',{**reader,'p_revision':done['revision']-1}))
+  self.assertEqual(self.ok('old','latest_recording_job',{'p_lecture':l}),done)
+  self.assertEqual(self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'],[])
+
+ def test_output_observations_service_only_scoped_idempotent_and_not_ready(self):
+  c,l=self.fixture();j=self.ok('old','request_recording_start',{'p_lecture':l,'p_request':str(uuid.uuid4())})
+  self.assertIsNone(self.ok('service','recording_output_snapshot',{'p_id':j['id']}))
+  t=self.ok('service','claim_recording_command',{'p_id':j['id'],'p_action':'start'});provider='EG_'+uuid.uuid4().hex
+  done=self.ok('service','complete_recording_command',{'p_id':j['id'],'p_token':t['token'],'p_provider_id':provider,'p_provider_state':'complete'})
+  s=self.ok('service','recording_output_snapshot',{'p_id':j['id']});self.assertEqual(s['provider_id'],provider)
+  args={'p_id':j['id'],'p_revision':done['revision'],'p_provider_id':provider,'p_object_key':j['id']+'.mp4','p_bytes':'9007199254740993','p_duration_ns':'9223372036854775807','p_etag':'"v1"','p_prefix_sha256':'a'*64}
+  reader={'p_id':j['id'],'p_revision':done['revision']}
+  self.assertIsNone(self.ok('service','recording_output_evidence',reader))
+  for who in [None,*self.users]:
+   self.assertIn(self.request(who,'recording_output_snapshot',{'p_id':j['id']})[0],(401,403))
+   self.assertIn(self.request(who,'record_recording_output_observation',args)[0],(401,403))
+   self.assertIn(self.request(who,'recording_output_evidence',reader)[0],(401,403))
+  for change in [{'p_revision':done['revision']-1},{'p_provider_id':'EG_foreign'},{'p_object_key':str(uuid.uuid4())+'.mp4'}]:
+   self.assertEqual(self.request('service','record_recording_output_observation',{**args,**change})[0],409)
+  receipt=self.ok('service','record_recording_output_observation',args);self.assertEqual(receipt,{'id':j['id'],'revision':done['revision'],'observed':True})
+  self.assertEqual(self.ok('service','record_recording_output_observation',args),receipt)
+  self.assertEqual(self.ok('service','recording_output_evidence',reader),{'job_id':j['id'],'revision':done['revision'],'provider_id':provider,'object_key':j['id']+'.mp4','bytes':args['p_bytes'],'duration_ns':args['p_duration_ns'],'etag':'"v1"','prefix_sha256':'a'*64})
+  self.assertIsNone(self.ok('service','recording_output_evidence',{**reader,'p_revision':done['revision']-1}))
+  self.assertEqual(self.request('service','record_recording_output_observation',{**args,'p_etag':'"v2"'})[0],409)
+  self.assertEqual(self.ok('old','latest_recording_job',{'p_lecture':l}),done)
+  self.assertEqual(self.ok('old','list_lecture_recordings',{'p_course':c})['recordings'],[])
+
  @classmethod
  def setUpClass(cls):
   # Reuse the isolated stack/account fixture, not the other class's test methods.

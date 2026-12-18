@@ -77,3 +77,39 @@ it('fails closed on unavailable history and invalid job input',async()=>{
  await expect(api().findByOutput(lecture,'bad')).rejects.toBeInstanceOf(RecordingProviderError);expect(fetcher).not.toHaveBeenCalled();
  fetcher.mockRejectedValue(new Error('private-upstream-detail'));await expect(api().findByOutput(lecture,recording)).rejects.toMatchObject({ambiguous:false});expect(fetcher).toHaveBeenCalledOnce();
 });
+
+const completedItem=()=>({...discoveryItem(),status:3,roomComposite:{roomName:room,fileOutputs:[{filepath:recording+'.mp4',fileType:'MP4',s3:{bucket:'lecture-recordings',endpoint:config.s3.endpoint}}]},fileResults:[{filename:recording+'.mp4',size:'2048',duration:'1000000000',location:'https://private.example/token'}]});
+it('returns exact completed output evidence without URLs or storage credentials',async()=>{
+ fetcher.mockResolvedValue(json({items:[completedItem()]}));expect(await api().completedOutput(lecture,recording,id)).toEqual({id,room,state:'complete',objectKey:recording+'.mp4',bytes:'2048',duration:'1000000000'});expect(fetcher).toHaveBeenCalledOnce();expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({roomName:room,egressId:id});
+});
+it('accepts snake-case protobuf fields and preserves int64 precision',async()=>{
+ const item=completedItem();fetcher.mockResolvedValue(json({items:[{egress_id:id,room_name:room,status:'EGRESS_COMPLETE',room_composite:{room_name:room,file_outputs:[{...item.roomComposite.fileOutputs[0],fileType:1}]},file_results:[{filename:recording+'.mp4',size:'9007199254740993',duration:'9223372036854775807'}]}]}));
+ expect((await api().completedOutput(lecture,recording,id)).bytes).toBe('9007199254740993');
+});
+it.each([0,1,2,4,5,6])('never accepts non-complete state %s as output evidence',async status=>{
+ fetcher.mockResolvedValue(json({items:[{...completedItem(),status}]}));await expect(api().completedOutput(lecture,recording,id)).rejects.toBeInstanceOf(RecordingProviderError);
+});
+it.each(['0','-1','1.5','1e3','01','9223372036854775808','bad'])('rejects invalid reported size/duration %s',async value=>{
+ for(const field of ['size','duration']){const item=completedItem();Object.assign(item.fileResults[0],{[field]:value});fetcher.mockResolvedValue(json({items:[item]}));await expect(api().completedOutput(lecture,recording,id)).rejects.toBeInstanceOf(RecordingProviderError);}
+});
+it.each(['filename','path','bucket','endpoint','type','room','id','duplicate','missing'])('rejects conflicting completion evidence: %s',async kind=>{
+ const item=completedItem();
+ if(kind==='filename')item.fileResults[0].filename='folder/'+recording+'.mp4';
+ if(kind==='path')item.roomComposite.fileOutputs[0].filepath='foreign.mp4';
+ if(kind==='bucket')item.roomComposite.fileOutputs[0].s3.bucket='public';
+ if(kind==='endpoint')item.roomComposite.fileOutputs[0].s3.endpoint='https://foreign.test';
+ if(kind==='type')item.roomComposite.fileOutputs[0].fileType='OGG';
+ if(kind==='room')item.roomName='foreign';
+ if(kind==='id')item.egressId='EG_foreign';
+ if(kind==='duplicate')item.fileResults.push(item.fileResults[0]);
+ if(kind==='missing')item.fileResults=[];
+ fetcher.mockResolvedValue(json({items:[item]}));await expect(api().completedOutput(lecture,recording,id)).rejects.toBeInstanceOf(RecordingProviderError);
+});
+it('does not trust result location as identity or download it',async()=>{
+ const item=completedItem();item.fileResults[0].filename='wrong.mp4';item.fileResults[0].location='https://storage.test/'+recording+'.mp4';fetcher.mockResolvedValue(json({items:[item]}));await expect(api().completedOutput(lecture,recording,id)).rejects.toThrow();expect(fetcher).toHaveBeenCalledOnce();
+});
+it('rejects rounded numeric metadata, duplicate history and invalid identifiers',async()=>{
+ await expect(api().completedOutput(lecture,'invalid',id)).rejects.toThrow();expect(fetcher).not.toHaveBeenCalled();
+ const item=completedItem();fetcher.mockResolvedValue(json({items:[{...item,fileResults:[{...item.fileResults[0],size:9007199254740992}]}]}));await expect(api().completedOutput(lecture,recording,id)).rejects.toThrow();
+ fetcher.mockResolvedValue(json({items:[item,item]}));await expect(api().completedOutput(lecture,recording,id)).rejects.toThrow();
+});
