@@ -1,3 +1,7 @@
+# Recording file download checkpoint — 2026-12-18
+
+Implementation `8b8d779` on PR #50 streams authorized ranges to a user-selected file in supported browsers, up to 5 GB. A final permission check precedes the browser's staged-file commit. Chromium verified existing-file preservation and a transfer above 128 MiB. Decisions 49 and 64 remain partial. The previous verified published head was `b6d6b26f95a1f743dd62556a4a2fccfb12aad819`. See [verification and remaining work](../approved-specifications/RECORDING_FILE_DOWNLOADS.md).
+
 # Recording playback checkpoint — 2026-12-17
 
 Implementation `4318506` on PR #50 adds bounded in-page playback with independent view authorization, seeking and periodic revocation checks. The previous verified published tip was `eacc3e5a8f9621febb666aff05d0f30d3545f335`. Both Chromium roles played and sought a generated H.264 file and stopped on withdrawal. 185 focused tests passed. 49/52/64/65 remain partial. See [playback evidence](../approved-specifications/RECORDING_BROWSER_PLAYBACK.md) and [branch inventory](../approved-specifications/BRANCH_REVIEW_2026-12-17.md). The next recording dependencies are trusted publication, semester dates, large-media streaming and hosted verification.
