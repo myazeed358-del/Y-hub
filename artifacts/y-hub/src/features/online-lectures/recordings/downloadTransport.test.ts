@@ -1,6 +1,6 @@
 // @vitest-environment node
 import {beforeEach,expect,it,vi} from 'vitest';
-import {createRecordingDownloader,createRecordingViewer,RECORDING_DOWNLOAD_LIMIT} from './downloadTransport';
+import {createRecordingDownloader,createRecordingFileDownloader,createRecordingViewer,RECORDING_DOWNLOAD_LIMIT} from './downloadTransport';
 const id='22222222-2222-4222-8222-222222222222',endpoint='https://isolated.test/functions/v1/recording-access';
 const representation='b'.repeat(43),content=new Uint8Array([1,2,3,4,5,6,7,8]);
 let clock:number,issued:number,identity:string,size:string,scope:string,expiry:number,range:number;
@@ -108,4 +108,41 @@ it('rejects later player checks after its caller cancels without contacting the 
 it('does not reuse an expired assembly deadline for later player authorization',async()=>{
  const assembly=new AbortController();const timeout=vi.spyOn(AbortSignal,'timeout').mockImplementation(ms=>ms===15*60*1000?assembly.signal:new AbortController().signal);
  try{const result=await view();assembly.abort();await expect(result.authorize()).resolves.toBeUndefined();}finally{timeout.mockRestore();}
+});
+function stagedFile(){
+ const writes:number[][]=[];
+ const file={write:vi.fn(async(bytes:Uint8Array)=>{writes.push([...bytes]);}),close:vi.fn(),abort:vi.fn(async()=>{})};
+ const createWritable=vi.fn(async()=>file);
+ const commit=vi.fn();
+ const start=(signal=new AbortController().signal)=>createRecordingFileDownloader({endpoint,anonKey:'public',fetcher,session,now:()=>clock})(id,signal,progress,{createWritable} as unknown as FileSystemFileHandle,commit);
+ return {writes,file,start,commit,createWritable};
+}
+it('stages one verified range at a time and commits after final download authorization',async()=>{
+ const f=stagedFile();f.file.close.mockImplementation(async()=>{expect(issued).toBe(2);expect(f.commit).toHaveBeenCalledOnce();});
+ await f.start();expect(f.writes).toEqual([[1,2,3],[4,5,6],[7,8]]);
+ expect(f.createWritable).toHaveBeenCalledWith({keepExistingData:false});expect(f.file.close).toHaveBeenCalledOnce();expect(f.file.abort).not.toHaveBeenCalled();
+});
+it('stops fetching ranges while the previous disk write is outstanding',async()=>{
+ const f=stagedFile();let release!:()=>void;
+ f.file.write.mockImplementationOnce(()=>new Promise<void>(resolve=>{release=resolve;}));
+ const pending=f.start();await vi.waitFor(()=>expect(f.file.write).toHaveBeenCalledOnce());
+ expect(fetcher).toHaveBeenCalledTimes(2);release();await pending;expect(f.file.close).toHaveBeenCalledOnce();
+});
+it.each(['denied','version','disk_full','commit_failed'])('discards staged writes on %s',async why=>{
+ const f=stagedFile();
+ f.file.write.mockImplementation(async bytes=>{
+  if(why==='disk_full')throw new Error('disk full');
+  if(bytes.at(-1)===8){if(why==='denied')fetcher.mockResolvedValue(json({},403));if(why==='version')scope='c'.repeat(43);}
+ });
+ if(why==='commit_failed')f.file.close.mockRejectedValue(new Error('cannot commit'));
+ await expect(f.start()).rejects.toThrow();expect(f.file.abort).toHaveBeenCalledOnce();expect(f.commit).toHaveBeenCalledTimes(why==='commit_failed'?1:0);
+});
+it('cancels during final session lookup even when Auth never resolves',async()=>{
+ const f=stagedFile(),abort=new AbortController();
+ f.file.write.mockImplementation(async bytes=>{if(bytes.at(-1)===8)session.mockImplementation(()=>new Promise(()=>{}));});
+ const pending=f.start(abort.signal);await vi.waitFor(()=>expect(session).toHaveBeenCalledTimes(5));abort.abort();
+ await expect(pending).rejects.toThrow();expect(f.file.abort).toHaveBeenCalledOnce();expect(f.file.close).not.toHaveBeenCalled();
+});
+it('rejects files above the verified upload limit without opening the destination',async()=>{
+ size='5000000001';const f=stagedFile();await expect(f.start()).rejects.toMatchObject({code:'too_large'});expect(f.createWritable).not.toHaveBeenCalled();
 });

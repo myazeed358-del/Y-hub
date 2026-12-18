@@ -42,6 +42,10 @@ try{for(const [width,language,role] of [[390,'ar','student'],[1280,'en','instruc
  });
  await context.addInitScript(({user,token,exp,language})=>{localStorage.setItem('sb-rspdfdrmswixcmpozgzr-auth-token',JSON.stringify({access_token:token,refresh_token:'synthetic',expires_at:exp,expires_in:3600,token_type:'bearer',user}));localStorage.setItem('yhub-language',language);localStorage.setItem('theme','light');},{user,token,exp,language});
  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));page.on('download',download=>downloads.push(download));
+ // Substitute only the OS picker. Chromium stages and commits the actual file in OPFS.
+ await context.addInitScript(() => {
+  window.showSaveFilePicker = async () => (await navigator.storage.getDirectory()).getFileHandle('recording.mp4',{create:true});
+ });
  await page.goto(new URL('/online-lectures',base).href);await page.getByRole('option',{name:'Fixture section 1',exact:true}).waitFor({state:'attached'});
  const select=page.getByLabel(ar?'الشعبة':'Section',{exact:true});await select.selectOption(course);
  const catalog=page.getByRole('region',{name:ar?'تسجيلات الشعبة':'Section recordings'});
@@ -53,6 +57,35 @@ try{for(const [width,language,role] of [[390,'ar','student'],[1280,'en','instruc
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));await catalog.screenshot({path:`${out}/${width}-${language}.png`});
  for(const next of ['denied','changed','large']){
   mode=next;issues=0;gets=0;expired=true;await refresh().click();await button().click();await catalog.getByRole('alert').waitFor();assert.equal(downloads.length,1);if(next==='large')assert.equal(gets,0);
+ }
+ const fileButton=catalog.getByRole('button',{name:ar?'حفظ في ملف (حتى 5 GB)':'Save to file (up to 5 GB)',exact:true});
+ const diskBytes=()=>page.evaluate(async()=>Array.from(new Uint8Array(await (await (await (await navigator.storage.getDirectory()).getFileHandle('recording.mp4')).getFile()).arrayBuffer())));
+ await page.evaluate(async()=>{
+  const handle=await (await navigator.storage.getDirectory()).getFileHandle('recording.mp4',{create:true});
+  const writer=await handle.createWritable();await writer.write('original');await writer.close();
+ });
+ mode='denied';issues=0;gets=0;await refresh().click();await fileButton.click();await catalog.getByRole('alert').waitFor();
+ assert.deepEqual(await diskBytes(),[...Buffer.from('original')]);assert(gets>0);
+ mode='success';issues=0;gets=0;await fileButton.click();await catalog.getByText(ar?'حُفظ التسجيل في الملف الذي اخترته.':'Recording saved to the selected file.',{exact:true}).waitFor();
+ assert.deepEqual(await diskBytes(),[...bytes]);assert.equal(downloads.length,1);
+ if(!ar){
+  // Exercise the memory boundary with generated ranges. Verify size and content on disk.
+  const largeResult=await page.evaluate(async()=>{
+   const {createRecordingFileDownloader,RECORDING_DOWNLOAD_LIMIT}=await import('/src/features/online-lectures/recordings/downloadTransport.ts');
+   const total=RECORDING_DOWNLOAD_LIMIT+17,chunk=1024*1024,scope='b'.repeat(43);
+   const root=await navigator.storage.getDirectory(),handle=await root.getFileHandle('large.mp4',{create:true});let ranges=0;
+   try {
+    const fetcher=async(_url,init)=>{
+     if(init.method==='POST')return Response.json({ticket:'fixture.signature',expires_at:new Date(Date.now()+30000).toISOString(),representation:scope,bytes:String(total),max_range_bytes:chunk});
+     const [,first,last]=/bytes=(\d+)-(\d+)/.exec(new Headers(init.headers).get('range'));const size=Number(last)-Number(first)+1;
+     const data=new Uint8Array(size).fill(++ranges);
+     return new Response(data,{status:206,headers:{'Content-Type':'video/mp4','Content-Length':String(size),'Content-Range':`bytes ${first}-${last}/${total}`,'X-Recording-Representation':scope}});
+    };
+    await createRecordingFileDownloader({endpoint:'https://fixture.invalid/functions/v1/recording-access',anonKey:'fixture',session:async()=>({user:'fixture',token:'fixture'}),fetcher})('33333333-3333-4333-8333-333333333333',new AbortController().signal,()=>{},handle,()=>{});
+    const file=await handle.getFile();return [file.size,ranges,new Uint8Array(await file.slice(0,1).arrayBuffer())[0],new Uint8Array(await file.slice(-1).arrayBuffer())[0]];
+   }finally{await root.removeEntry('large.mp4');}
+  });
+  assert.deepEqual(largeResult,[128*1024*1024+17,129,1,129]);
  }
  mode='cancel';issues=0;gets=0;release=undefined;await refresh().click();await button().click();
  await page.waitForFunction(()=>document.querySelector('[aria-busy="true"]')!==null);await waitPending();

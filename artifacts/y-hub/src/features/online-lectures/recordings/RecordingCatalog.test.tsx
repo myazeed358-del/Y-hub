@@ -5,7 +5,7 @@ import * as api from './repository';
 import * as delivery from './download';
 import {RecordingDownloadError} from './downloadTransport';
 vi.mock('./RecordingPlayer',()=>({RecordingPlayer:({recording,onClose}:{recording:string;onClose:()=>void})=><div data-testid="player" data-recording={recording}><button onClick={onClose}>Close player</button></div>}));
-vi.mock('./download',()=>({downloadRecording:vi.fn(),saveRecording:vi.fn()}));
+vi.mock('./download',()=>({canSaveRecordingFile:vi.fn(),downloadRecordingFile:vi.fn(),downloadRecording:vi.fn(),saveRecording:vi.fn()}));
 vi.mock('./repository',()=>({listRecordings:vi.fn(),setRecordingPolicy:vi.fn(),setRecordingTrash:vi.fn()}));
 const mocked=vi.mocked(api),id='11111111-1111-4111-8111-111111111111';
 const row:api.Recording={id,lecture_id:id,lecture_title:'Recorded lesson',state:'ready',view_enabled:false,download_enabled:false,revision:4,created_at:'2026-12-01T12:00:00Z',expires_at:'2027-04-01T12:00:00Z',retry_attempts:0,retry_after:null,retry_needs_attention:false,expired:false,deleted_at:null,restore_until:null,can_restore:false};
@@ -121,4 +121,14 @@ it('prevents concurrent playback and download, then allows download after closin
 });
 it('disposes the selected player when the section changes',async()=>{
  vi.stubEnv('VITE_RECORDING_PLAYBACK_ENABLED','true');const view=render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Watch recording'));view.rerender(<RecordingCatalog course="22222222-2222-4222-8222-222222222222" ar={false}/>);await waitFor(()=>expect(screen.queryByTestId('player')).toBeNull());
+});
+it('saves directly to a selected file without allocating a download URL',async()=>{
+ enableDownloads();vi.mocked(delivery.canSaveRecordingFile).mockReturnValue(true);
+ let finish!:()=>void;vi.mocked(delivery.downloadRecordingFile).mockImplementation(async(_id,_signal,progress,commit)=>{progress({received:8,total:8});commit();await new Promise<void>(r=>{finish=r;});});
+ render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Save to file (up to 5 GB)'));
+ expect((screen.getByText('Cancel download') as HTMLButtonElement).disabled).toBe(true);await act(async()=>finish());await screen.findByText('Recording saved to the selected file.');expect(delivery.saveRecording).not.toHaveBeenCalled();
+});
+it('reports native picker dismissal as cancellation',async()=>{
+ enableDownloads();vi.mocked(delivery.canSaveRecordingFile).mockReturnValue(true);vi.mocked(delivery.downloadRecordingFile).mockRejectedValue(new DOMException('dismissed','AbortError'));
+ render(<RecordingCatalog course={id} ar={false}/>);fireEvent.click(await screen.findByText('Save to file (up to 5 GB)'));await screen.findByText('Download cancelled.');expect(delivery.downloadRecording).not.toHaveBeenCalled();
 });

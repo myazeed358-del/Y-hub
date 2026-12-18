@@ -47,22 +47,28 @@ async function readBounded(response: Response, limit: number, signal: AbortSigna
 }
 
 function createRecordingTransfer({endpoint, anonKey, session, fetcher = fetch, now = Date.now}: Dependencies, download: boolean) {
-  return async (recording: string, outerSignal: AbortSignal, progress: (value: DownloadProgress) => void = () => {}) => {
+  return async (recording: string, outerSignal: AbortSignal, progress: (value: DownloadProgress) => void,
+    limit: number, consume: (bytes: Uint8Array<ArrayBuffer>) => void | Promise<void>) => {
     const url = new URL(endpoint);
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
       || url.pathname !== '/functions/v1/recording-access' || !anonKey
       || !/^[0-9a-f-]{36}$/.test(recording) || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(recording)) return fail();
     let signal = AbortSignal.any([outerSignal, AbortSignal.timeout(15 * 60 * 1000)]);
     let user: string | undefined, original: Ticket | undefined;
-    const parts: Uint8Array<ArrayBuffer>[] = [];
+
     async function request(query: string, init: RequestInit) {
       signal.throwIfAborted();
-      const current = await session();
+      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+      const current = await new Promise<Session | null>((resolve, reject) => {
+        const abort = () => reject(requestSignal.reason);
+        requestSignal.addEventListener('abort', abort, {once: true});
+        Promise.resolve().then(session).then(resolve, reject).finally(() => requestSignal.removeEventListener('abort', abort));
+      });
       signal.throwIfAborted();
       if (!current?.user || !current.token || /\s/.test(current.token)) return fail();
       if (user && user !== current.user) throw new RecordingDownloadError('changed');
       user = current.user;
-      const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+      requestSignal.throwIfAborted();
       const response = await fetcher(endpoint + query, {...init, signal: requestSignal, redirect: 'error',
         credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
         headers: {...init.headers, apikey: anonKey, Authorization: `Bearer ${current.token}`}});
@@ -83,51 +89,89 @@ function createRecordingTransfer({endpoint, anonKey, session, fetcher = fetch, n
         || typeof data.expires_at !== 'string' || !Number.isFinite(Date.parse(data.expires_at)) || Date.parse(data.expires_at) <= now() + 5000) return fail();
       const result = {ticket: data.ticket, representation: data.representation, size: Number(data.bytes), range: data.max_range_bytes, expires: Math.min(Date.parse(data.expires_at), now() + 25000)};
       if (original && (original.representation !== result.representation || original.size !== result.size)) throw new RecordingDownloadError('changed');
-      if (result.size > RECORDING_DOWNLOAD_LIMIT) throw new RecordingDownloadError('too_large');
+      if (result.size > limit) throw new RecordingDownloadError('too_large');
       return result;
     }
-    try {
-      let ticket = await issue(); original = ticket;
-      progress({received: 0, total: original.size});
-      for (let start = 0; start < original.size;) {
-        signal.throwIfAborted();
-        if (ticket.expires - now() <= 5000) ticket = await issue();
-        let bytes: Uint8Array<ArrayBuffer> | undefined;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const end = Math.min(start + ticket.range, original.size) - 1;
-          const {response, requestSignal} = await request('?ticket=' + encodeURIComponent(ticket.ticket), {headers: {Range: `bytes=${start}-${end}`}});
-          // One fresh authorization and retry for expiry in transit; no generic retry loop.
-          if (response.status === 401 && attempt === 0) { await response.body?.cancel(); ticket = await issue(); continue; }
-          if (response.status !== 206 || response.headers.get('Content-Range') !== `bytes ${start}-${end}/${original.size}`
-            || response.headers.get('Content-Length') !== String(end - start + 1)
-            || response.headers.get('Content-Type')?.split(';')[0] !== 'video/mp4'
-            || response.headers.get('X-Recording-Representation') !== original.representation) {
-            await response.body?.cancel(); return fail();
-          }
-          bytes = await readBounded(response, end - start + 1, requestSignal);
-          if (bytes.length !== end - start + 1) return fail();
-          break;
+    let ticket = await issue(); original = ticket;
+    progress({received: 0, total: original.size});
+    for (let start = 0; start < original.size;) {
+      signal.throwIfAborted();
+      if (ticket.expires - now() <= 5000) ticket = await issue();
+      let bytes: Uint8Array<ArrayBuffer> | undefined;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const end = Math.min(start + ticket.range, original.size) - 1;
+        const {response, requestSignal} = await request('?ticket=' + encodeURIComponent(ticket.ticket), {headers: {Range: `bytes=${start}-${end}`}});
+        // One fresh authorization and retry for expiry in transit; no generic retry loop.
+        if (response.status === 401 && attempt === 0) { await response.body?.cancel(); ticket = await issue(); continue; }
+        if (response.status !== 206 || response.headers.get('Content-Range') !== `bytes ${start}-${end}/${original.size}`
+          || response.headers.get('Content-Length') !== String(end - start + 1)
+          || response.headers.get('Content-Type')?.split(';')[0] !== 'video/mp4'
+          || response.headers.get('X-Recording-Representation') !== original.representation) {
+          await response.body?.cancel(); return fail();
         }
-        if (!bytes) return fail();
-        parts.push(bytes); start += bytes.length;
-        progress({received: start, total: original.size});
+        bytes = await readBounded(response, end - start + 1, requestSignal);
+        if (bytes.length !== end - start + 1) return fail();
+        break;
       }
-      // Reauthorize the whole assembled result before exposing browser media.
-      await issue(); signal.throwIfAborted();
-      const blob = new Blob(parts, {type: 'video/mp4'});
-      // The assembly deadline must not cap a legitimate long playback session.
-      // Later checks still use the caller lifetime and fresh per-request deadlines.
-      signal = outerSignal;
-      return {blob, authorize: async () => { await issue(); signal.throwIfAborted(); }};
+      if (!bytes) return fail();
+      await consume(bytes); signal.throwIfAborted(); start += bytes.length;
+      progress({received: start, total: original.size});
+    }
+    // Reauthorize the whole assembled result before exposing browser media.
+    await issue(); signal.throwIfAborted();
+    signal = outerSignal;
+    return async () => { await issue(); signal.throwIfAborted(); };
+  };
+}
+
+type Progress = (value: DownloadProgress) => void;
+
+function createBufferedTransfer(dependencies: Dependencies, download: boolean) {
+  const transfer = createRecordingTransfer(dependencies, download);
+  return async (recording: string, signal: AbortSignal, progress: Progress = () => {}) => {
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    try {
+      const authorize = await transfer(recording, signal, progress, RECORDING_DOWNLOAD_LIMIT, bytes => { parts.push(bytes); });
+      return {blob: new Blob(parts, {type: 'video/mp4'}), authorize};
     } finally { parts.length = 0; }
   };
 }
 
 export function createRecordingDownloader(dependencies: Dependencies) {
-  const transfer = createRecordingTransfer(dependencies, true);
+  const transfer = createBufferedTransfer(dependencies, true);
   return async (...args: Parameters<typeof transfer>) => (await transfer(...args)).blob;
 }
 
 export function createRecordingViewer(dependencies: Dependencies) {
-  return createRecordingTransfer(dependencies, false);
+  return createBufferedTransfer(dependencies, false);
+}
+
+/** The browser stages writes until close. Only commit after the final authorization. */
+export function createRecordingFileDownloader(dependencies: Dependencies) {
+  const transfer = createRecordingTransfer(dependencies, true);
+  return async (recording: string, signal: AbortSignal, progress: Progress, handle: FileSystemFileHandle, committing: () => void) => {
+    let file: FileSystemWritableFileStream | undefined;
+    let rollback: Promise<void> | undefined;
+    const discard = () => {
+      if (file) rollback ??= file.abort().catch(() => {});
+    };
+    const lifetime = AbortSignal.any([signal, AbortSignal.timeout(15 * 60 * 1000)]);
+    lifetime.addEventListener('abort', discard, {once: true});
+    try {
+      await transfer(recording, lifetime, progress, 5_000_000_000, async bytes => {
+        file ??= await handle.createWritable({keepExistingData: false});
+        lifetime.throwIfAborted();
+        await file.write(bytes);
+      });
+      lifetime.throwIfAborted();
+      if (!file) return fail();
+      lifetime.removeEventListener('abort', discard);
+      committing();
+      await file.close();
+    } catch (error) {
+      discard();
+      await rollback;
+      throw error;
+    } finally { lifetime.removeEventListener('abort', discard); }
+  };
 }
