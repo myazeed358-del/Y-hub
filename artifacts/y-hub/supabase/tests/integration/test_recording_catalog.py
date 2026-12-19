@@ -33,7 +33,19 @@ class RecordingCatalogHTTP(unittest.TestCase):
   target={'p_recording':j['id'],'p_user':self.users['old'][0],'p_download':False}
   self.assertIsNone(self.ok('service','lecture_recording_delivery',target))
   end=(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(days=90)).isoformat()
-  self.ok('service','register_lecture_recording',{'p_id':j['id'],'p_lecture':l,'p_semester_end':end})
+  calendar={'p_course':c,'p_source':str(uuid.uuid4()),'p_starts_at':(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)).isoformat(),'p_ends_at':end}
+  registration={'p_job':j['id'],'p_revision':done['revision']}
+  for who in [None,*self.users]:
+   self.assertIn(self.request(who,'import_recording_section_calendar',calendar)[0],(401,403))
+   self.assertIn(self.request(who,'register_bound_section_recording',registration)[0],(401,403))
+  self.assertEqual(self.request('service','register_bound_section_recording',registration)[0],409)
+  self.assertEqual(self.ok('service','import_recording_section_calendar',calendar)['source'],calendar['p_source'])
+  receipt=self.ok('service','register_bound_section_recording',registration)
+  self.assertEqual(receipt['state'],'processing')
+  self.assertEqual(datetime.datetime.fromisoformat(receipt['expires_at']),datetime.datetime.fromisoformat(end)+datetime.timedelta(days=30))
+  self.assertEqual(self.ok('service','register_bound_section_recording',registration),receipt)
+  self.assertEqual(self.request('service','import_recording_section_calendar',{**calendar,'p_source':str(uuid.uuid4())})[0],409)
+  self.assertIsNone(self.ok('service','lecture_recording_delivery',target))
   self.ok('service','finish_lecture_recording',{'p_id':j['id'],'p_state':'ready','p_revision':0})
   self.assertEqual(self.ok('service','lecture_recording_delivery',target),{**bound,'catalog_revision':1})
   student={**target,'p_user':self.users['student'][0]}
