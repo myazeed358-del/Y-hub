@@ -1,8 +1,9 @@
 /** Server-only Egress transport. The caller MUST authorize and durably reserve each job.
- * Intentionally has no HTTP endpoint or browser control until that coordinator exists. */
+ * HTTP command and scheduler entry points wrap this transport with authorization. */
 export interface RecordingProviderConfig {enabled:boolean;url:string;apiKey:string;apiSecret:string;s3:{endpoint:string;region:string;accessKey:string;secret:string}}
 export type RecordingState='starting'|'active'|'ending'|'complete'|'failed'|'aborted'|'limit_reached';
 export interface RecordingReceipt {id:string;room:string;state:RecordingState}
+export interface CompletedRecordingOutput {id:string;room:string;state:'complete';objectKey:string;bytes:string;duration:string}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const egressId=/^EG_[a-zA-Z0-9_-]{1,128}$/;
 const states:RecordingState[]=['starting','active','ending','complete','failed','aborted','limit_reached'];
@@ -52,6 +53,29 @@ export function createRecordingProvider(config:RecordingProviderConfig,fetcher:t
    try{return receipt(data,expectedRoom);}catch{throw new RecordingProviderError(true);}
   },
   status:getStatus,
+  /** Provider evidence only: never marks a catalog entry ready or follows result URLs. */
+  async completedOutput(lecture:string,recording:string,id:string):Promise<CompletedRecordingOutput>{
+   const expectedRoom=room(lecture);if(!uuid.test(recording)||!egressId.test(id))throw new RecordingProviderError(false);
+   const data=await request('ListEgress',{roomName:expectedRoom,egressId:id},expectedRoom,false);
+   if(!Array.isArray(data.items)||data.items.length!==1)throw new RecordingProviderError(false);
+   const object=(value:unknown):Record<string,unknown>=>{if(!value||typeof value!=='object'||Array.isArray(value))throw new RecordingProviderError(false);return value as Record<string,unknown>;};
+   const item=object(data.items[0]),observed=receipt(item,expectedRoom,id);
+   if(observed.state!=='complete')throw new RecordingProviderError(false);
+   const composite=object(item.roomComposite??item.room_composite),outputs=composite.fileOutputs??composite.file_outputs;
+   if((composite.roomName??composite.room_name)!==expectedRoom||!Array.isArray(outputs)||outputs.length!==1)throw new RecordingProviderError(false);
+   const output=object(outputs[0]),s3=object(output.s3),objectKey=recording+'.mp4';
+   if(output.filepath!==objectKey||!['MP4',1].includes((output.fileType??output.file_type) as string|number)||s3.bucket!=='lecture-recordings'||!config.s3.endpoint||s3.endpoint!==config.s3.endpoint)throw new RecordingProviderError(false);
+   const results=item.fileResults??item.file_results;
+   if(!Array.isArray(results)||results.length!==1)throw new RecordingProviderError(false);
+   const file=object(results[0]);if(file.filename!==objectKey)throw new RecordingProviderError(false);
+   const positiveInt64=(value:unknown)=>{
+    const decimal=typeof value==='string'?value:typeof value==='number'&&Number.isSafeInteger(value)?String(value):'';
+    if(!/^[1-9][0-9]{0,18}$/.test(decimal)||BigInt(decimal)>9223372036854775807n)throw new RecordingProviderError(false);
+    return decimal;
+   };
+   return {id:observed.id,room:expectedRoom,state:'complete',objectKey,bytes:positiveInt64(file.size),duration:positiveInt64(file.duration)};
+  },
+
   /** Read-only discovery after an ambiguous start. Null is NOT proof that start failed:
    * provider history may be delayed or expired. Never release a reservation on null. */
   async findByOutput(lecture:string,recording:string):Promise<RecordingReceipt|null>{

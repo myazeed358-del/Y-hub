@@ -12,7 +12,7 @@ async function json(body:ReadableStream<Uint8Array>|null,limit:number):Promise<u
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Opt-in command boundary; caller JWT authorizes reservation before any service dispatch. */
-export function createRecordingCommandHandler(env:Environment,fetcher:typeof fetch=fetch,provider=createRecordingProvider(env.provider,fetcher)){
+export function createRecordingCommandHandler(env:Environment,fetcher:typeof fetch=fetch,provider:Pick<ReturnType<typeof createRecordingProvider>,'start'|'stop'>=createRecordingProvider(env.provider,fetcher)){
  return async(req:Request):Promise<Response>=>{
   const origin=req.headers.get('origin');const headers:Record<string,string>={'Cache-Control':'private, no-store','Vary':'Origin, Authorization','X-Content-Type-Options':'nosniff'};
   if(origin&&env.origins.includes(origin))Object.assign(headers,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Access-Control-Allow-Methods':'POST,OPTIONS'});

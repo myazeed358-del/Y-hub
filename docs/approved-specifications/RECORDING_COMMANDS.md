@@ -1,3 +1,61 @@
+# Version-bound range delivery — 2026-12-15
+
+Implementation `3ea99a9`, PR50. [Current delivery contract, tests and production state](RECORDING_VERSION_DELIVERY.md). The gateway now resolves current user authority with the exact stored version and catalog revision, binds v2 tickets to that scope and conditionally reads only versionId. It rechecks scope/privacy/metadata before returning buffered bytes; no legacy/current-object fallback or readiness change.49/64/65 remain partial, as does46;42 locally complete/29 partial/0 not started unchanged.
+
+PASS:65 focused gateway, strict server types,168 SQL,16 native Auth/PostgREST with expanded coverage, full2915 Vitest/295 files,36 Python, types/guards/build. No hosted media call or browser/worker rerun. Fresh production: private bucket, versioning DISABLED, ledger73/five pending local dependencies. No production changes. Earlier checkpoints below are historical.
+
+# Fixed-version recording binding — 2026-12-14
+
+Implementation `c3ac707`, PR50. [Version binding contract, tests and production comparison](RECORDING_VERSION_BINDINGS.md). The opt-in worker pins version-aware info and full conditional reads to one versionId and persists the identity with current source/decoder evidence, service-only locking and atomic audit. No fallback to current, overwrite, publication transition or versioning toggle. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+PASS:78 worker,162 SQL,16 native Auth/PostgREST, full2874 Vitest/295 files,36 Python, types/guards/build. Production read-only check: private bucket, versioning DISABLED, ledger73; four unregistered local dependencies. No production changes. Earlier checkpoints follow.
+
+# Candidate upload and full readback — 2026-12-14
+
+Implementation `7159b92`, PR50. [Candidate upload contract and validation](RECORDING_STORED_CANDIDATES.md). Opt-in worker uploads the exact verified snapshot to a content-derived path without replacing an existing object, then conditionally reads all bytes and rechecks digest/privacy/current evidence/receipt. Lost outcomes require explicit read-only reconciliation; no automatic retry/delete. This is not immutable-version binding or catalog readiness. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+PASS:67 worker tests (18 new), full2874 Vitest/295 files,36 Python, types/guards/build. No SQL/native Auth/browser rerun; no hosted media request. Fresh ledger73, same three unregistered local migrations, no new migration or production mutation. Earlier checkpoints follow.
+
+# Local media verification receipts — 2026-12-13
+
+Implementation `79dfcc1`, PR50. [Receipt contract, validation and migration status](RECORDING_VERIFICATION_RECEIPTS.md). The trusted worker now rehashes the verified snapshot and persists its complete local media summary against exact current source evidence. Service-only locked writes are audited and idempotent; stale or conflicting evidence is rejected. No catalog-ready transition or immutable stored-object binding. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+Validation:49 worker,154 SQL,15 native Auth/PostgREST, full2874 Vitest/295 files,36 Python, types/guards/build. Fresh read-only ledger73; observations/evidence-reader/receipt migrations remain unregistered. No production writes or deployment. Earlier checkpoints below are historical.
+
+# Conditional source transfer — 2026-12-13
+
+Implementation `aee6321`, PR50. [Source transfer contract, validation and migration status](RECORDING_SOURCE_TRANSFER.md). A service-only reader now returns evidence scoped to the current completed job; the opt-in transfer stage checks private bucket/HEAD/If-Match, streams bounded bytes, verifies prefix and rechecks metadata/privacy/evidence before yielding a private source for the existing decoder.38 worker/146 SQL/14 native Auth tests passed, plus full2874 Vitest/295 files,36 Python, types/guards/build. No catalog readiness, upload or deployment. Fresh ledger73; observation and reader migrations unregistered. Decision46 remains partial; next is immutable stored binding/full verification receipt, authoritative semester and catalog finalization. Earlier checkpoints below are historical.
+
+# Full local media decoding — 2026-12-13
+
+Implementation `0f0a21f`, PR50. [Media verification and limits](RECORDING_MEDIA_VERIFICATION.md): standalone worker library validates a private local MP4 snapshot, decodes supported H.264/AAC completely, checks frame count/duration and computes/checks whole-file SHA-256.22 actual generated-media/process tests passed; full2874 Vitest/295 files,36 Python, types/guards/build passed. No actual provider/Storage/browser recording, schema change, deployment or readiness transition. Fresh ledger remains73 with the observation migration unregistered. Decision46 stays partial; next is conditional download, immutable stored binding/full-digest receipt, authoritative semester and catalog finalization. Earlier checkpoints below are historical.
+
+# Output observation persistence — 2026-12-11
+
+Implementation `8e633fa`, PR50. [Evidence, tests and migration alias comparison](RECORDING_OUTPUT_OBSERVATIONS.md). The observer now binds provider/storage evidence to a finished/complete job and stores it through service-only, revision-fenced, idempotent and audited RPCs. Identical repeats do not duplicate the audit; conflicting samples cannot overwrite history. No catalog readiness or scheduled ingestion is added. Decision46 remains partial;42 locally complete/29 partial/0 not started unchanged.
+
+Validation: full2867 Vitest/295 files,36 Python, types/guards/build; final43 focused observer cases after full-string refinement (seven added cases), strict server types;143 SQL/14 native Auth-PostgREST. Fresh production read-only inventory73 registered; prior nine recording migrations now have external timestamp aliases. Only the new observations migration is absent among these ten. No production mutation/deployment. Earlier inventories below are historical.
+
+# Private storage sample probe — 2026-12-11
+
+Implementation `0f154f8`, PR50. PASS: complete verification2831 Vitest/294 files,36 Python, types/guards/build;17 new probe cases, strict server types. Synthetic storage/MP4 fixtures only; no SQL/native Auth/browser rerun or real media call.
+
+Decision46 remains partial. New injected createRecordingStorageProbe accepts completed provider evidence and reads only the configured Supabase private lecture-recordings bucket and UUID.mp4 object. It validates configuration, IDs and bounded int64 metadata, checks private bucket before and after, matches HEAD Content-Length to provider byte size, requires video/mp4/identity encoding and a strong quoted ETag, then requests only the first min(size,4096) bytes with Range and If-Match. Ignored ranges, wrong totals/lengths, weak or changed validators, oversized streams, MIME/encoding conflicts and public buckets fail closed. Redirects are refused; a15-second abort signal and caller cancellation cover storage requests.
+
+The sample must begin with a bounded ftyp box and a supported ISO/MP4 compatible brand. A second HEAD must preserve byte count/ETag. Returned evidence is only objectKey, bytes, ETag and SHA-256 of the sampled prefix. The hash is NOT a whole-file checksum. Strong ETag equality is an observed transport validator, not a proof of cryptographic content identity or permanent immutability; later service-side overwrites/publicity changes remain possible. No moov/mdat completeness, codec, duration, full-file decoding or playback validation is claimed. Valid files using unsupported initial box layouts may fail conservatively.
+
+This module is not wired to a readiness/catalog RPC. The provider evidence must still come from trusted completedOutput; the probe does not independently query provider state. Actual hosted Storage/ETag/conditional-range behavior needs verification. Tests use synthetic MP4 prefixes and injected HTTP; no live object was fetched. Evidence persistence, immutable media binding/full verification, authoritative semester end, ingestion/catalog finalization and real media remain outstanding. No schema, production SQL/deployment or cron changes. Last inventory2026-12-10 remains64 registered/nine local migrations absent, not recertified. Counts42 locally complete/29 partial/0 not started unchanged.
+
+# Completed-output evidence — 2026-12-11
+
+Implementation `97254af`, [PR50](https://github.com/myazeed358-del/Y-hub/pull/50), based on main36fa1f5 after PR49 merged externally. PASS:2814 Vitest/293 files,36 Python, types/guards/build;51 focused provider cases (26 new), strict server types. Tool waiting was interrupted but the full saved log confirms completion.
+
+Decision46 remains partial. The provider adapter now offers read-only completedOutput(lecture, recordingJob, egressId). It queries the exact Egress ID/room and requires a single complete result, a matching original room-composite request, one explicitly MP4 output at the reserved UUID.mp4 key, the private lecture-recordings bucket and configured storage endpoint, and one file result with that exact filename. Non-complete status, duplicate/missing evidence, alternate prefixes, scope/storage/type conflicts and unsafe numeric values fail closed. Result location URLs are never trusted for identity or fetched.
+
+Reported size and duration must be canonical positive int64 values; strings preserve precision, numeric inputs are accepted only when safe integers. Returned evidence contains only ID, room, complete state, object key, byte-size decimal and the provider's duration decimal. No duration-unit conversion, URL, credentials or storage location is exposed. FileInfo/EncodedFileType fields were checked against installed @livekit/protocol1.52.1; actual hosted compatibility remains unverified.
+
+This is provider-reported evidence, not a storage existence/content/immutability or playable-video check. It is deliberately not wired to finish_lecture_recording or the catalog. Trusted storage verification, authoritative semester end, evidence persistence/ingest coordination and catalog finalization remain necessary before marking ready. No HTTP ingestion endpoint, production call, migration, cron or deployment was added. Last earlier2026-12-10 inventory64 registered/nine local recording migrations absent remains historical, not recertified. Counts42 locally complete/29 partial/0 not started unchanged.
+
 # One-shot closure stop — 2026-12-10
 
 Implementation `d5c1b70`. PASS: complete verification2788 Vitest/293 files,36 Python, types/guards/build; strict server types;136 SQL (5 new),13 native Auth/PostgREST (1 new),4 new lifecycle cases. No browser rerun or real provider/media call.
