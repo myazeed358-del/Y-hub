@@ -1,3 +1,7 @@
+# Recording section calendar checkpoint — 2026-12-19
+
+Implementation `d42105f` adds a trusted calendar import for one section and a service-only registration route for a bound recording job. The importer supplies the institutional source ID and term interval. Registration derives expiry from the job's own lecture and imported section, keeps new records private and preserves conflicting legacy data. Six focused PostgreSQL cases passed. See [the calendar report](../approved-specifications/RECORDING_SECTION_CALENDAR.md) for deployment prerequisites and final verification. Decision 48 remains partial. Previous verified published tip `abdc01bd84856d3f8cfd8acb403cb5460d835b8f`, PR #50. Next dependencies include the actual university calendar feed, authorized publication/finalization and retention cleanup.
+
 # Recording file download checkpoint — 2026-12-18
 
 Implementation `8b8d779` on PR #50 streams authorized ranges to a user-selected file in supported browsers, up to 5 GB. A final permission check precedes the browser's staged-file commit. Chromium verified existing-file preservation and a transfer above 128 MiB. Decisions 49 and 64 remain partial. The previous verified published head was `b6d6b26f95a1f743dd62556a4a2fccfb12aad819`. See [verification and remaining work](../approved-specifications/RECORDING_FILE_DOWNLOADS.md).
