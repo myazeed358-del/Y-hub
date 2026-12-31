@@ -39,7 +39,7 @@ export async function generateChatResponse(
   const isFuzzy = query.includes('fuzzy') || primaryChunk.text.toLowerCase().includes('fuzzy');
 
   if (isFuzzy) {
-    content += `When dealing with fuzzy sets, we often represent the membership function as $ \mu_A(x) $. For intersection, the standard operation is the minimum T-norm:\n$$ \mu_{A \cap B}(x) = \min(\mu_A(x), \mu_B(x)) $$\nThis guarantees bounded membership.`;
+    content += `When dealing with fuzzy sets, we often represent the membership function as $ \\mu_A(x) $. For intersection, the standard operation is the minimum T-norm:\n$$ \\mu_{A \\cap B}(x) = \\min(\\mu_A(x), \\mu_B(x)) $$\nThis guarantees bounded membership.`;
   } else {
     content += `The text explains that this concept is fundamental to the topic. For example, if we consider a generic formula $ x^2 + y^2 = z^2 $, it forms the basis of the structural integrity.`;
   }

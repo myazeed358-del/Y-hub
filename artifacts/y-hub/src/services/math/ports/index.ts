@@ -7,3 +7,5 @@ export {
 } from './defaultPorts';
 
 export { configureMathHeaders } from '../python/transportHeaders';
+export { configurePhaseMathEndpoint } from '../python/phaseClient';
+export { configurePythonMathEndpoint } from '../python/adapter';

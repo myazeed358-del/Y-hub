@@ -33,7 +33,8 @@ const output = new URL(
   root,
 );
 if (process.argv.includes("--check")) {
-  if ((await readFile(output, "utf8")) !== content)
+  const existing = (await readFile(output, "utf8")).replace(/\r\n/g, "\n");
+  if (existing !== content.replace(/\r\n/g, "\n"))
     throw new Error("Server math bundle is stale; regenerate and verify it");
   console.log("PASS: server math artifact matches source");
 } else await writeFile(output, content);

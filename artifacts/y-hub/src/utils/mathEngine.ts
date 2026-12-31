@@ -94,19 +94,21 @@ export const mathEngine = {
       if (variable === 'x') {
         return await this.compute('integrate', expression);
       } else {
-        // Swap variable with x because Newton API defaults to integrating w.r.t x
-        let swapped = expression
-          .replace(/x/g, 'TMP_W')
-          .replace(new RegExp(variable, 'g'), 'x')
-          .replace(/TMP_W/g, variable);
-        
-        let integrated = await this.compute('integrate', swapped);
-        
+        // Swap variable with x using word boundaries so function names like exp() or max() are preserved.
+        const swapToken = '__YHUB_VAR_X__';
+        const varRegex = new RegExp(`\\b${variable}\\b`, 'g');
+        const swapped = expression
+          .replace(/\bx\b/g, swapToken)
+          .replace(varRegex, 'x')
+          .replace(new RegExp(swapToken, 'g'), variable);
+
+        const integrated = await this.compute('integrate', swapped);
+
         // Swap back
-        let restored = integrated
-          .replace(/x/g, 'TMP_W')
-          .replace(new RegExp(variable, 'g'), 'x')
-          .replace(/TMP_W/g, variable);
+        const restored = integrated
+          .replace(/\bx\b/g, swapToken)
+          .replace(varRegex, 'x')
+          .replace(new RegExp(swapToken, 'g'), variable);
         return restored;
       }
     } catch (e) {

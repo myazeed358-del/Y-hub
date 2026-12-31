@@ -45,7 +45,9 @@ function read(relativePath: string): string {
   return readFileSync(
     resolve(SOURCE, relativePath),
     'utf8'
-  ).trim();
+  )
+    .replace(/\r\n/g, '\n')
+    .trim();
 }
 
 describe('NavigationPresentationBoundary', () => {

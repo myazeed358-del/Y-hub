@@ -5,10 +5,26 @@ import { MathSecurityLimits } from '../types/security';
 import { CanonicalAST } from '../types/ast';
 import { isVersionedMathResponse } from './versionedResponse';
 
-export class PythonMathAdapter {
-  private endpoint: string;
+const DEFAULT_PYTHON_MATH_ENDPOINT = 'http://localhost:8000/api/v1/math/compute';
 
-  constructor(endpoint: string = 'http://localhost:8000/api/v1/math/compute') {
+let configuredPythonMathEndpoint: string = DEFAULT_PYTHON_MATH_ENDPOINT;
+
+/** Host composition root may configure the versioned AST Python endpoint without coupling math to env/UI. */
+export function configurePythonMathEndpoint(endpoint: string): void {
+  const trimmed = endpoint.trim();
+  if (trimmed) {
+    configuredPythonMathEndpoint = trimmed;
+  }
+}
+
+export function getPythonMathEndpoint(): string {
+  return configuredPythonMathEndpoint;
+}
+
+export class PythonMathAdapter {
+  private endpoint?: string;
+
+  constructor(endpoint?: string) {
     this.endpoint = endpoint;
   }
 
@@ -34,7 +50,7 @@ export class PythonMathAdapter {
     };
 
     try {
-      const response = await fetch(this.endpoint, {
+      const response = await fetch(this.endpoint ?? getPythonMathEndpoint(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...await mathHeaders() },
         body: JSON.stringify(payload)

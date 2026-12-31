@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { supabase } from '@/utils/supabaseClient';
+import { isSupabaseConfigured, supabase } from '@/utils/supabaseClient';
 
 export const profileAuthService = {
   async verifyCurrentPassword(
@@ -7,6 +7,10 @@ export const profileAuthService = {
     currentPassword: string,
     expectedUserId: string
   ): Promise<boolean> {
+    if (isSupabaseConfigured === false) {
+      return false;
+    }
+
     const verificationClient = createClient(
       import.meta.env.VITE_SUPABASE_URL,
       import.meta.env.VITE_SUPABASE_ANON_KEY,
