@@ -8,6 +8,20 @@ import { mathHeaders } from './transportHeaders';
  */
 export const PHASE_MATH_ENDPOINT = 'http://localhost:8000/api/v1/math/compute';
 
+let configuredPhaseMathEndpoint: string = PHASE_MATH_ENDPOINT;
+
+/** Host composition root may configure a deployment endpoint (e.g. /api/v1/math/compute). */
+export function configurePhaseMathEndpoint(endpoint: string): void {
+  const trimmed = endpoint.trim();
+  if (trimmed) {
+    configuredPhaseMathEndpoint = trimmed;
+  }
+}
+
+export function getPhaseMathEndpoint(): string {
+  return configuredPhaseMathEndpoint;
+}
+
 export interface PhaseMathRequest {
   operation: string;
   phase: string;

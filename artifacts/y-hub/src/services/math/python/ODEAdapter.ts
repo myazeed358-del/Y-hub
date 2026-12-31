@@ -1,14 +1,14 @@
 import type { ODERequest, ODEResult, SystemODERequest, SystemODEResult } from '../types/ode';
-import { PHASE_MATH_ENDPOINT, postPhaseMath } from './phaseClient';
+import { getPhaseMathEndpoint, postPhaseMath } from './phaseClient';
 import { mapExactODE, mapExactSystemODE } from './odeResponseMapping';
 
 /** Python acceleration is optional; unsupported responses use the native TS solver. */
 export class ODEAdapter {
-  constructor(private readonly endpoint: string = PHASE_MATH_ENDPOINT) {}
+  constructor(private readonly endpoint?: string) {}
 
   public async executePythonODE(req: ODERequest): Promise<ODEResult | null> {
     if (req.mode === 'numerical' || req.mode === 'qualitative') return null;
-    const data = await postPhaseMath(this.endpoint, {
+    const data = await postPhaseMath(this.endpoint ?? getPhaseMathEndpoint(), {
       operation: 'solve_ode', phase: '7', mode: 'auto',
       input: {
         equation: req.equation,
@@ -25,7 +25,7 @@ export class ODEAdapter {
 
   public async executePythonSystemODE(req: SystemODERequest): Promise<SystemODEResult | null> {
     if (req.mode === 'numerical' || req.mode === 'qualitative') return null;
-    const data = await postPhaseMath(this.endpoint, {
+    const data = await postPhaseMath(this.endpoint ?? getPhaseMathEndpoint(), {
       operation: 'solve_system_ode', phase: '9', mode: 'auto',
       input: {
         equations: req.equations,

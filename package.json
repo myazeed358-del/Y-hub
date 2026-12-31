@@ -9,7 +9,7 @@
     "pnpm": ">=9.0.0"
   },
   "scripts": {
-    "build": "pnpm -r --if-present run build && rm -rf ./public && cp -r artifacts/y-hub/dist ./public",
+    "build": "pnpm -r --if-present run build && node -e \"const fs=require('node:fs'); fs.rmSync('./public',{recursive:true,force:true}); fs.cpSync('./artifacts/y-hub/dist','./public',{recursive:true});\"",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --if-present run typecheck"
   },

@@ -1,15 +1,15 @@
 import { FuzzyInferenceRequest, FuzzyResult } from '../fuzzy/types';
-import { PHASE_MATH_ENDPOINT, postPhaseMath } from './phaseClient';
+import { getPhaseMathEndpoint, postPhaseMath } from './phaseClient';
 
 export class FuzzyAdapter {
-    private endpoint: string;
+    private endpoint?: string;
 
-    constructor(endpoint: string = PHASE_MATH_ENDPOINT) {
+    constructor(endpoint?: string) {
         this.endpoint = endpoint;
     }
 
     public async executePythonFuzzy(req: FuzzyInferenceRequest): Promise<FuzzyResult | null> {
-        const data = await postPhaseMath(this.endpoint, {
+        const data = await postPhaseMath(this.endpoint ?? getPhaseMathEndpoint(), {
             operation: 'fuzzy_inference', phase: 'fuzzy',
             mode: 'numerical', input: req,
         }, 10000);

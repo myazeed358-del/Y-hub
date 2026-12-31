@@ -14,9 +14,10 @@ export function createHandleTestKnowledge({
   setIsThinking,
 }: KnowledgeTestDependencies) {
   return async (msgIndex: number, context: string) => {
-    // Remove the button from the message so they can't click it twice
-    const newMessages = [...messages];
-    newMessages[msgIndex].canTestKnowledge = false;
+    // Remove the button from the message immutably so they can't click it twice
+    const newMessages = messages.map((msg, idx) =>
+      idx === msgIndex ? { ...msg, canTestKnowledge: false } : msg
+    );
 
     const loadingId = crypto.randomUUID();
     newMessages.push({
